@@ -13,6 +13,7 @@ __pycache__/
 /research/
 /screenshots/
 *.md
+!/AGENTS.md
 *.rst
 *.adoc
 *.tex
