@@ -1,0 +1,81 @@
+{
+  "id": "PostMeetingReplay",
+  "name": "Post-meeting · Reference replay",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "manual",
+      "name": "Start replay",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fixture",
+      "name": "Reference meeting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{json: {\"version\": 1, \"meeting_id\": \"demo-onboarding-20261123\", \"started_at\": \"2026-11-23T10:00:00+02:00\", \"timezone\": \"Europe/Kyiv\", \"part_id\": \"demo-vtt-01\", \"roster\": {\"olena\": \"Олена\", \"ihor\": \"Ігор\"}, \"actions\": [{\"id\": \"missing-documents\", \"description\": \"Надіслати перелік відсутніх актів\", \"cue_id\": \"1\", \"owner_wording\": \"Я\", \"owner_id\": \"olena\", \"deadline_wording\": \"до п’ятниці\", \"due_on\": \"2026-11-27\"}, {\"id\": \"reconcile-balances\", \"description\": \"Звірити залишки\", \"cue_id\": \"4\", \"owner_wording\": null, \"owner_id\": null, \"deadline_wording\": null, \"due_on\": null}], \"decisions\": [{\"cue_id\": \"3\", \"text\": \"Звітуємо щотижня.\"}], \"cues\": [{\"id\": \"1\", \"start_ms\": 252000, \"end_ms\": 257000, \"speaker\": \"Олена\", \"text\": \"Я надішлю перелік відсутніх актів до п’ятниці.\"}, {\"id\": \"2\", \"start_ms\": 270000, \"end_ms\": 273000, \"speaker\": \"Ігор\", \"text\": \"Можна було б переглянути шаблон.\"}, {\"id\": \"3\", \"start_ms\": 300000, \"end_ms\": 303000, \"speaker\": \"Ігор\", \"text\": \"Звітуємо щотижня.\"}, {\"id\": \"4\", \"start_ms\": 320000, \"end_ms\": 324000, \"speaker\": \"Ігор\", \"text\": \"Хтось має звірити залишки.\"}]}}];"
+      }
+    },
+    {
+      "id": "persist",
+      "name": "Store and preview",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.replay_fixture($1::jsonb) AS preview",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start replay": {
+      "main": [
+        [
+          {
+            "node": "Reference meeting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reference meeting": {
+      "main": [
+        [
+          {
+            "node": "Store and preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

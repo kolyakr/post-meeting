@@ -1,0 +1,60 @@
+name: post-meeting
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: meetings
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make setup}
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:?run make setup}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?run make setup}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db:/project/db:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d meetings"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.40.5
+    ports:
+      - "127.0.0.1:15678:5678"
+    environment:
+      GENERIC_TIMEZONE: Europe/Kyiv
+      N8N_EDITOR_BASE_URL: http://localhost:15678/
+      WEBHOOK_URL: http://localhost:15678/
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run make setup}
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:?run make setup}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/project/n8n:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:12.4.11
+    ports:
+      - "127.0.0.1:13000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make setup}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?run make setup}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  n8n_data:
+  grafana_data:

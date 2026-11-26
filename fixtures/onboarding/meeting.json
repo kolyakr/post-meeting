@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "meeting_id": "demo-onboarding-20261123",
+  "started_at": "2026-11-23T10:00:00+02:00",
+  "timezone": "Europe/Kyiv",
+  "part_id": "demo-vtt-01",
+  "roster": {"olena": "Олена", "ihor": "Ігор"},
+  "actions": [
+    {
+      "id": "missing-documents",
+      "description": "Надіслати перелік відсутніх актів",
+      "cue_id": "1",
+      "owner_wording": "Я",
+      "owner_id": "olena",
+      "deadline_wording": "до п’ятниці",
+      "due_on": "2026-11-27"
+    },
+    {
+      "id": "reconcile-balances",
+      "description": "Звірити залишки",
+      "cue_id": "4",
+      "owner_wording": null,
+      "owner_id": null,
+      "deadline_wording": null,
+      "due_on": null
+    }
+  ],
+  "decisions": [{"cue_id": "3", "text": "Звітуємо щотижня."}]
+}

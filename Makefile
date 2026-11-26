@@ -1,0 +1,31 @@
+.PHONY: setup up migrate import replay check workflow down
+
+compose = docker --context orbstack compose
+
+setup:
+	python3 scripts/setup.py
+
+up: setup
+	orbctl start
+	$(compose) up -d --wait
+	$(MAKE) migrate
+	$(MAKE) import
+
+migrate:
+	$(compose) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d meetings -f /project/db/migrations/001_foundation.sql -f /project/db/access.sql
+
+import:
+	$(compose) exec -T n8n sh /project/n8n/import.sh
+
+workflow:
+	python3 n8n/build_workflow.py
+
+replay:
+	python3 scripts/replay.py
+
+check:
+	python3 n8n/build_workflow.py --check
+	python3 scripts/replay.py --check
+
+down:
+	$(compose) down

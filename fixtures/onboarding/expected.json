@@ -1,0 +1,15 @@
+{
+  "mode": "preview",
+  "meeting_id": "demo-onboarding-20261123",
+  "part_id": "demo-vtt-01",
+  "tasks": [{
+    "id": "missing-documents",
+    "description": "Надіслати перелік відсутніх актів",
+    "owner_id": "olena",
+    "due_on": "2026-11-27",
+    "start_ms": 252000,
+    "quote": "Я надішлю перелік відсутніх актів до п’ятниці."
+  }],
+  "decisions": ["Звітуємо щотижня."],
+  "pending_reviews": 1
+}
