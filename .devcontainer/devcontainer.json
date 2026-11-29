@@ -1,0 +1,13 @@
+{
+  "name": "Post-meeting",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [15678, 13000],
+  "portsAttributes": {
+    "15678": { "label": "n8n", "visibility": "private" },
+    "13000": { "label": "Grafana", "visibility": "private" }
+  },
+  "postCreateCommand": "make up && make check"
+}

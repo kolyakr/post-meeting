@@ -32,6 +32,16 @@ independent components while a live integration is pending.
 
 ## Run and verify locally
 
+For a machine without a local container runtime, open this repository on GitHub,
+select **Code → Codespaces → Create codespace**, and open it in the browser or
+VS Code. The repository's dev container installs Docker in the remote environment
+and starts the stack and checks during creation. Use the Ports tab to open the
+private n8n (15678) and Grafana (13000) forwarded URLs. In the Codespace terminal,
+use the same `make` commands below. Codespaces availability, included usage and
+billing depend on the GitHub account or organization. Stop the Codespace when
+finished; preserve its `.env` alongside its volumes. This route still needs an
+end-to-end Codespaces verification, including both web interfaces.
+
 Use Python 3.9+, Make, and Docker Compose with a running Docker-compatible
 runtime. On macOS use OrbStack or Docker Desktop; on Windows use Docker Desktop
 with WSL 2 and run commands inside WSL. Run commands from the repository root.
