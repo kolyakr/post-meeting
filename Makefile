@@ -1,12 +1,11 @@
 .PHONY: setup up migrate import replay check workflow down
 
-compose = docker --context orbstack compose
+compose = docker compose
 
 setup:
 	python3 scripts/setup.py
 
 up: setup
-	orbctl start
 	$(compose) up -d --wait
 	$(MAKE) migrate
 	$(MAKE) import

@@ -32,9 +32,22 @@ independent components while a live integration is pending.
 
 ## Run and verify locally
 
-Use Python 3.9+, Make, Docker Compose, and OrbStack on macOS. Run commands from
-the repository root. Keep the project's Docker commands on the explicit
-`orbstack` context so they use the intended local stack.
+Use Python 3.9+, Make, and Docker Compose with a running Docker-compatible
+runtime. On macOS use OrbStack or Docker Desktop; on Windows use Docker Desktop
+with WSL 2 and run commands inside WSL. Run commands from the repository root.
+Docker commands use the active context; select the intended local context before
+starting the stack.
+
+On Windows, install WSL 2 and Docker Desktop, enable its WSL 2 engine and
+integration for the Linux distribution, and run all commands in a WSL terminal.
+Install Python 3, Make, and Git there (on Ubuntu: `sudo apt update && sudo apt
+install -y python3 make git`). Clone the repository into the Linux filesystem,
+for example under `~/projects`. On macOS, open OrbStack or Docker Desktop and
+complete its setup. Before `make up`, confirm `python3 --version`, `make
+--version`, `docker compose version`, and `docker info` work. Check `docker
+context show` and use `docker context use <name>` if the intended runtime is not
+selected. Run `python3 -m unittest discover -s tests -v` for the Docker context
+regression checks.
 
 | Command | Purpose |
 | --- | --- |
