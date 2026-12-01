@@ -1,0 +1,41 @@
+{
+  "meeting_id": "eval-d01-sales-20261130",
+  "split": "dev",
+  "topic": "sales",
+  "language": "uk",
+  "edge_cases": [
+    "aliases",
+    "changed_deadline"
+  ],
+  "commitments": [
+    {
+      "action": "Надіслати комерційну пропозицію «Зоряному млину»",
+      "owner": "kateryna",
+      "due_on": "2026-12-04",
+      "cue_id": "10",
+      "quote": "Тоді, Катю, надішли пропозицію в п’ятницю, після демо.",
+      "owner_alias": "Катю",
+      "changed_from": {
+        "due_on": "2026-12-02",
+        "cue_id": "7",
+        "quote": "Катю, пропозиція для «Зоряного млина» на тобі, до середи."
+      }
+    },
+    {
+      "action": "Провести демо для «Зоряного млина»",
+      "owner": "taras",
+      "due_on": "2026-12-03",
+      "cue_id": "12",
+      "quote": "Демо проведу я, у четвер."
+    },
+    {
+      "action": "Оновити картки лідів у CRM",
+      "owner": "oleksandr",
+      "due_on": "2026-11-30",
+      "cue_id": "14",
+      "quote": "Так, оновлю CRM сьогодні до вечора."
+    }
+  ],
+  "non_commitments": [],
+  "decisions": []
+}

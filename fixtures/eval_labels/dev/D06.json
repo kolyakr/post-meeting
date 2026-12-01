@@ -1,0 +1,46 @@
+{
+  "meeting_id": "eval-d06-client-20261207",
+  "split": "dev",
+  "topic": "client_service",
+  "language": "en",
+  "edge_cases": [
+    "changed_deadline",
+    "suggestion"
+  ],
+  "commitments": [
+    {
+      "action": "Ship the payroll export fix for Brightwater Dental",
+      "owner": "james",
+      "due_on": "2026-12-08",
+      "cue_id": "9",
+      "quote": "Then I will ship the fix by Tuesday evening instead.",
+      "changed_from": {
+        "due_on": "2026-12-09",
+        "cue_id": "7",
+        "quote": "I will ship the fix by Wednesday."
+      }
+    },
+    {
+      "action": "Call the client's office manager about the workaround",
+      "owner": "anna",
+      "due_on": "2026-12-07",
+      "cue_id": "10",
+      "quote": "I'll call their office manager today to explain the workaround."
+    },
+    {
+      "action": "Send the client a written summary",
+      "owner": "sarah",
+      "due_on": "2026-12-11",
+      "cue_id": "13",
+      "quote": "I will send them a written summary on Friday."
+    }
+  ],
+  "non_commitments": [
+    {
+      "kind": "suggestion",
+      "cue_id": "11",
+      "quote": "We could also add an automated test for accented names."
+    }
+  ],
+  "decisions": []
+}

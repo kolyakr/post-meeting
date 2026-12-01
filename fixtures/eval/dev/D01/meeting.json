@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "meeting_id": "eval-d01-sales-20261130",
+  "started_at": "2026-11-30T10:00:00+02:00",
+  "timezone": "Europe/Kyiv",
+  "part_id": "eval-d01-vtt-01",
+  "roster": {
+    "oleksandr": "Олександр",
+    "kateryna": "Катерина",
+    "taras": "Тарас"
+  }
+}

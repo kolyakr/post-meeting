@@ -1,0 +1,57 @@
+WEBVTT
+
+1
+00:00:15.000 --> 00:00:19.000
+<v Sarah>Hi James, hi Anna. How was the conference?</v>
+
+2
+00:00:27.000 --> 00:00:32.000
+<v Anna>Busy, but the talks on e-invoicing were useful.</v>
+
+3
+00:00:44.000 --> 00:00:50.000
+<v Sarah>Brightwater Dental reported that their payroll export fails.</v>
+
+4
+00:01:06.000 --> 00:01:11.000
+<v James>I reproduced it; the export breaks on accented names.</v>
+
+5
+00:01:15.000 --> 00:01:20.000
+<v Anna>They have a lot of staff with names like Zoë and José.</v>
+
+6
+00:01:28.000 --> 00:01:31.000
+<v Sarah>When can we ship a fix?</v>
+
+7
+00:01:43.000 --> 00:01:47.000
+<v James>I will ship the fix by Wednesday.</v>
+
+8
+00:02:03.000 --> 00:02:09.000
+<v Anna>Wednesday is risky, their payroll run is on Thursday morning.</v>
+
+9
+00:02:13.000 --> 00:02:18.000
+<v James>Then I will ship the fix by Tuesday evening instead.</v>
+
+10
+00:02:26.000 --> 00:02:32.000
+<v Anna>I'll call their office manager today to explain the workaround.</v>
+
+11
+00:02:44.000 --> 00:02:49.000
+<v Sarah>We could also add an automated test for accented names.</v>
+
+12
+00:03:05.000 --> 00:03:07.000
+<v James>Maybe later.</v>
+
+13
+00:03:11.000 --> 00:03:16.000
+<v Sarah>I will send them a written summary on Friday.</v>
+
+14
+00:03:24.000 --> 00:03:27.000
+<v James>Sounds good. Talk soon.</v>

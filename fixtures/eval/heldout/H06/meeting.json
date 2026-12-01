@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "meeting_id": "eval-h06-client-20261215",
+  "started_at": "2026-12-15T14:30:00+01:00",
+  "timezone": "Europe/Warsaw",
+  "part_id": "eval-h06-vtt-01",
+  "roster": {
+    "emily": "Emily",
+    "lucas": "Lucas",
+    "nina": "Nina"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "meeting_id": "eval-h04-internal-20261211",
+  "started_at": "2026-12-11T12:00:00+02:00",
+  "timezone": "Europe/Kyiv",
+  "part_id": "eval-h04-vtt-01",
+  "roster": {
+    "pavlo": "Павло",
+    "khrystyna": "Христина",
+    "yurii": "Юрій"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "meeting_id": "eval-h01-sales-20261208",
+  "started_at": "2026-12-08T10:00:00+02:00",
+  "timezone": "Europe/Kyiv",
+  "part_id": "eval-h01-vtt-01",
+  "roster": {
+    "viktoriia": "Вікторія",
+    "dmytro": "Дмитро",
+    "sofiia": "Софія",
+    "andrii": "Андрій"
+  }
+}

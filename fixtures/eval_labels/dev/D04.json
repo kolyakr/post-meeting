@@ -1,0 +1,25 @@
+{
+  "meeting_id": "eval-d04-sales-20261203",
+  "split": "dev",
+  "topic": "sales",
+  "language": "en",
+  "edge_cases": [
+    "decision_only"
+  ],
+  "commitments": [],
+  "non_commitments": [],
+  "decisions": [
+    {
+      "cue_id": "7",
+      "quote": "We will cap partner discounts at fifteen percent from January."
+    },
+    {
+      "cue_id": "8",
+      "quote": "The annual plan stays at the current price."
+    },
+    {
+      "cue_id": "10",
+      "quote": "no free onboarding for accounts under ten seats"
+    }
+  ]
+}

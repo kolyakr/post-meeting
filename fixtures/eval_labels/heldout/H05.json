@@ -1,0 +1,60 @@
+{
+  "meeting_id": "eval-h05-sales-20261214",
+  "split": "heldout",
+  "topic": "sales",
+  "language": "en",
+  "edge_cases": [
+    "refusal",
+    "changed_deadline"
+  ],
+  "commitments": [
+    {
+      "action": "Send the fleet proposal to Northfield Logistics",
+      "owner": "olivia",
+      "due_on": "2026-12-16",
+      "cue_id": "7",
+      "quote": "Fine, I will send the proposal by Wednesday noon instead.",
+      "changed_from": {
+        "due_on": "2026-12-18",
+        "cue_id": "5",
+        "quote": "I will send the proposal by Friday."
+      }
+    },
+    {
+      "action": "Run the pilot at the client's main depot",
+      "owner": "grace",
+      "due_on": "2026-12-21",
+      "cue_id": "10",
+      "quote": "I will run the pilot then, starting next Monday."
+    },
+    {
+      "action": "Prepare the reference call with an existing client",
+      "owner": "michael",
+      "due_on": "2026-12-15",
+      "cue_id": "12",
+      "quote": "I'll prepare the reference call with our existing client tomorrow."
+    },
+    {
+      "action": "Update the pricing sheet for Northfield Logistics",
+      "owner": "kevin",
+      "due_on": "2026-12-14",
+      "cue_id": "13",
+      "quote": "I will update the pricing sheet for them today."
+    },
+    {
+      "action": "Send the invite for the follow-up meeting",
+      "owner": "grace",
+      "due_on": "2026-12-17",
+      "cue_id": "14",
+      "quote": "And I'll send the invite for the follow-up meeting by Thursday."
+    }
+  ],
+  "non_commitments": [
+    {
+      "kind": "refusal",
+      "cue_id": "9",
+      "quote": "No, I can't take the pilot this month, I'm covering two other launches."
+    }
+  ],
+  "decisions": []
+}

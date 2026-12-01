@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "meeting_id": "eval-h05-sales-20261214",
+  "started_at": "2026-12-14T11:00:00+01:00",
+  "timezone": "Europe/Warsaw",
+  "part_id": "eval-h05-vtt-01",
+  "roster": {
+    "michael": "Michael",
+    "olivia": "Olivia",
+    "kevin": "Kevin",
+    "grace": "Grace"
+  }
+}
