@@ -1,0 +1,41 @@
+{
+  "meeting_id": "eval-d05-internal-20261204",
+  "split": "dev",
+  "topic": "internal_project",
+  "language": "en",
+  "edge_cases": [
+    "aliases",
+    "ambiguous_owner"
+  ],
+  "commitments": [
+    {
+      "action": "Publish the release notes",
+      "owner": "elizabeth",
+      "due_on": "2026-12-07",
+      "cue_id": "7",
+      "quote": "Liz, please publish the release notes on Monday.",
+      "owner_alias": "Liz"
+    },
+    {
+      "action": "Create test accounts for the finance team",
+      "owner": "robert",
+      "due_on": "2026-12-09",
+      "cue_id": "10",
+      "quote": "Right, I will create their test accounts by Wednesday."
+    },
+    {
+      "action": "Update the expense categories before launch",
+      "owner": null,
+      "due_on": null,
+      "cue_id": "11",
+      "quote": "Also someone needs to update the expense categories before launch."
+    }
+  ],
+  "non_commitments": [],
+  "decisions": [
+    {
+      "cue_id": "13",
+      "quote": "we keep the launch on December fourteenth"
+    }
+  ]
+}

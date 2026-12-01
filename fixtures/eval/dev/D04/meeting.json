@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "meeting_id": "eval-d04-sales-20261203",
+  "started_at": "2026-12-03T09:30:00+01:00",
+  "timezone": "Europe/Warsaw",
+  "part_id": "eval-d04-vtt-01",
+  "roster": {
+    "daniel": "Daniel",
+    "priya": "Priya",
+    "marco": "Marco"
+  }
+}

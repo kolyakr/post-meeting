@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "meeting_id": "eval-d05-internal-20261204",
+  "started_at": "2026-12-04T15:00:00+01:00",
+  "timezone": "Europe/Warsaw",
+  "part_id": "eval-d05-vtt-01",
+  "roster": {
+    "robert": "Robert",
+    "elizabeth": "Elizabeth",
+    "thomas": "Thomas"
+  }
+}

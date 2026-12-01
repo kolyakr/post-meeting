@@ -1,0 +1,25 @@
+{
+  "meeting_id": "eval-h04-internal-20261211",
+  "split": "heldout",
+  "topic": "internal_project",
+  "language": "uk",
+  "edge_cases": [
+    "decision_only"
+  ],
+  "commitments": [],
+  "non_commitments": [],
+  "decisions": [
+    {
+      "cue_id": "6",
+      "quote": "міграцію ERP переносимо на другий квартал"
+    },
+    {
+      "cue_id": "8",
+      "quote": "Code freeze діє з двадцять першого по тридцять перше грудня."
+    },
+    {
+      "cue_id": "10",
+      "quote": "ретро проводимо раз на два тижні замість щотижня"
+    }
+  ]
+}

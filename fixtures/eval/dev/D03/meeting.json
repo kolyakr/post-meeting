@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "meeting_id": "eval-d03-client-20261202",
+  "started_at": "2026-12-02T14:00:00+02:00",
+  "timezone": "Europe/Kyiv",
+  "part_id": "eval-d03-vtt-01",
+  "roster": {
+    "oksana": "Оксана",
+    "bohdan": "Богдан",
+    "yuliia": "Юлія"
+  }
+}

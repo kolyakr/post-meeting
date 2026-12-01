@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "meeting_id": "eval-h02-internal-20261209",
+  "started_at": "2026-12-09T13:00:00+02:00",
+  "timezone": "Europe/Kyiv",
+  "part_id": "eval-h02-vtt-01",
+  "roster": {
+    "halyna": "Галина",
+    "roman": "Роман",
+    "liudmyla": "Людмила"
+  }
+}

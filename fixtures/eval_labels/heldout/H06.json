@@ -1,0 +1,48 @@
+{
+  "meeting_id": "eval-h06-client-20261215",
+  "split": "heldout",
+  "topic": "client_service",
+  "language": "en",
+  "edge_cases": [
+    "ambiguous_owner",
+    "suggestion"
+  ],
+  "commitments": [
+    {
+      "action": "Reconnect the client's bank feed",
+      "owner": "lucas",
+      "due_on": "2026-12-16",
+      "cue_id": "7",
+      "quote": "I will reconnect their bank feed tomorrow morning."
+    },
+    {
+      "action": "Reconcile the missing week",
+      "owner": "nina",
+      "due_on": "2026-12-18",
+      "cue_id": "8",
+      "quote": "Then I will reconcile the missing week by Friday."
+    },
+    {
+      "action": "Check other clients on the same bank",
+      "owner": null,
+      "due_on": null,
+      "cue_id": "9",
+      "quote": "One of you should also check the other clients on that bank."
+    },
+    {
+      "action": "Email the client an update",
+      "owner": "emily",
+      "due_on": "2026-12-15",
+      "cue_id": "12",
+      "quote": "I'll email the client an update today."
+    }
+  ],
+  "non_commitments": [
+    {
+      "kind": "suggestion",
+      "cue_id": "10",
+      "quote": "We might want to set up an alert when a feed stops syncing."
+    }
+  ],
+  "decisions": []
+}

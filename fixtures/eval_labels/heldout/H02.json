@@ -1,0 +1,52 @@
+{
+  "meeting_id": "eval-h02-internal-20261209",
+  "split": "heldout",
+  "topic": "internal_project",
+  "language": "uk",
+  "edge_cases": [
+    "changed_deadline",
+    "ambiguous_owner"
+  ],
+  "commitments": [
+    {
+      "action": "Завершити скрипт вивантаження зарплатних звітів",
+      "owner": "roman",
+      "due_on": "2026-12-10",
+      "cue_id": "10",
+      "quote": "Тоді я завершу скрипт у четвер.",
+      "changed_from": {
+        "due_on": "2026-12-11",
+        "cue_id": "8",
+        "quote": "Я завершу скрипт до п’ятниці."
+      }
+    },
+    {
+      "action": "Підготувати тестові дані",
+      "owner": "liudmyla",
+      "due_on": "2026-12-10",
+      "cue_id": "11",
+      "quote": "Я підготую тестові дані до завтра."
+    },
+    {
+      "action": "Оновити регламент у wiki",
+      "owner": null,
+      "due_on": null,
+      "cue_id": "12",
+      "quote": "Хтось має оновити регламент у wiki."
+    },
+    {
+      "action": "Погодити фінальну версію з головбухом",
+      "owner": "halyna",
+      "due_on": "2026-12-15",
+      "cue_id": "13",
+      "quote": "Я погоджу фінальну версію з головбухом наступного вівторка."
+    }
+  ],
+  "non_commitments": [],
+  "decisions": [
+    {
+      "cue_id": "14",
+      "quote": "Реліз робимо після погодження."
+    }
+  ]
+}

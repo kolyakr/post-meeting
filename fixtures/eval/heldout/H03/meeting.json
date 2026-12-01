@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "meeting_id": "eval-h03-client-20261210",
+  "started_at": "2026-12-10T16:00:00+02:00",
+  "timezone": "Europe/Kyiv",
+  "part_id": "eval-h03-vtt-01",
+  "roster": {
+    "mariia": "Марія",
+    "serhii": "Сергій",
+    "tetiana": "Тетяна"
+  }
+}
