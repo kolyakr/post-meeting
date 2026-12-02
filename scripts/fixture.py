@@ -13,8 +13,8 @@ def milliseconds(timestamp):
 
 
 def reference_payload():
-    payload = json.loads((SAMPLE / "meeting.json").read_text())
-    header, *blocks = (SAMPLE / "meeting.vtt").read_text().strip().split("\n\n")
+    payload = json.loads((SAMPLE / "meeting.json").read_text(encoding="utf-8"))
+    header, *blocks = (SAMPLE / "meeting.vtt").read_text(encoding="utf-8").strip().split("\n\n")
     if header != "WEBVTT":
         raise ValueError("Expected WEBVTT header")
     cues = []

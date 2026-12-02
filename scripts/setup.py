@@ -9,7 +9,7 @@ try:
 except FileExistsError:
     print("Using existing .env")
 else:
-    keys = [s.split("=")[0] for s in (root / ".env.example").read_text().splitlines()
+    keys = [s.split("=")[0] for s in (root / ".env.example").read_text(encoding="utf-8").splitlines()
             if s and not s.startswith("#")]
     with os.fdopen(fd, "w") as output:
         for key in keys:
