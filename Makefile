@@ -17,6 +17,9 @@ migrate:
 import:
 	$(compose) exec -T n8n sh /project/n8n/import.sh
 
+import-sandbox:
+	$(compose) exec -T n8n sh /project/n8n/import_sandbox.sh
+
 workflow:
 	python3 n8n/build_workflow.py
 
