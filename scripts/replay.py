@@ -28,7 +28,7 @@ def main():
     payload = reference_payload()
     result = replay(payload)
     if check:
-        expected = json.loads((SAMPLE / "expected.json").read_text())
+        expected = json.loads((SAMPLE / "expected.json").read_text(encoding="utf-8"))
         if result != expected or replay(payload) != expected:
             raise SystemExit("Replay output differs from expected.json")
         counts = query("""
