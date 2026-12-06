@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from extraction import validate_response
+from extraction import build_request, extract, validate_response
 
 
 class ExtractionTests(unittest.TestCase):
@@ -35,6 +35,21 @@ class ExtractionTests(unittest.TestCase):
                          {"actions": [{"cue_id": "1"}], "decisions": []}):
             with self.subTest(response=response), self.assertRaises(ValueError):
                 validate_response(json.dumps(response), self.cues)
+
+    def test_prompt_instructs_distinguishing_suggestions_and_decisions(self):
+        request = build_request({"started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv", "roster": {"olena": "Олена"}, "cues": self.cues})
+        instructions = request["messages"][0]["content"].lower()
+        self.assertIn("suggestion", instructions)
+        self.assertIn("decision", instructions)
+        self.assertIn("commitment", instructions)
+        self.assertIn("json", instructions)
+
+    def test_fixed_response_adapter_validates_before_return(self):
+        meeting = {"started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv", "roster": {}, "cues": self.cues}
+        result = extract(meeting, lambda request: json.dumps(self.response))
+        self.assertEqual(result["actions"][0]["quote"], self.cues[0]["text"])
+        with self.assertRaises(ValueError):
+            extract(meeting, lambda request: "invalid")
 
 
 if __name__ == "__main__":
