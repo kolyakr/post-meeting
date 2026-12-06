@@ -5,7 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from intake import merge_tracks, parse_vtt
+from intake import intake_identity, merge_tracks, parse_vtt
 
 
 class IntakeTests(unittest.TestCase):
@@ -44,6 +44,17 @@ class IntakeTests(unittest.TestCase):
         for response in ({}, {"segments": "bad"}, {"segments": [{"start": 2, "end": 1, "text": "x", "no_speech_prob": 0.1}]}):
             with self.subTest(response=response), self.assertRaises(ValueError):
                 merge_tracks([{"speaker": "unknown", "response": response}], 0.8)
+
+    def test_identity_is_stable_and_tracks_are_order_independent(self):
+        metadata = {"started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv"}
+        tracks = [{"speaker": "olena", "content": b"one"}, {"speaker": "unknown", "content": b"two"}]
+        first = intake_identity(metadata, tracks)
+        self.assertEqual(first, intake_identity(metadata, list(reversed(tracks))))
+        self.assertNotEqual(first, intake_identity(metadata, [tracks[0], {"speaker": "unknown", "content": b"other"}]))
+
+    def test_identity_rejects_empty_tracks(self):
+        with self.assertRaises(ValueError):
+            intake_identity({"started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv"}, [])
 
 
 if __name__ == "__main__":

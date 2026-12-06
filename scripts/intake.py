@@ -1,10 +1,31 @@
 """Merge saved Whisper segments into named-speaker WebVTT and parse it."""
 import html
+import hashlib
+import json
 import math
 import re
 
 
 _TIME = re.compile(r"^(\d{2,}):([0-5]\d):([0-5]\d)\.(\d{3})$")
+
+
+def intake_identity(metadata, tracks):
+    """Identify a recording occurrence by start, timezone and track bytes.
+
+    The speaker mapping is deliberately excluded; a changed mapping must be
+    handled as a conflict on the persisted occurrence, not a new upload.
+    """
+    if not tracks:
+        raise ValueError("At least one track is required")
+    digests = []
+    for track in tracks:
+        content = track.get("content")
+        if not isinstance(content, bytes) or not content:
+            raise ValueError("Track content is required")
+        digests.append(hashlib.sha256(content).hexdigest())
+    source = {"started_at": metadata["started_at"], "timezone": metadata["timezone"], "tracks": sorted(digests)}
+    digest = hashlib.sha256(json.dumps(source, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {"meeting_id": "recording-" + digest, "part_id": "tracks-" + digest}
 
 
 def _milliseconds(value):
