@@ -45,10 +45,22 @@ class ResolutionTests(unittest.TestCase):
 
     def test_correction_retains_final_evidence(self):
         self.meeting["cues"].append({"id": "2", "speaker": "Олена", "text": "Ні, у п’ятницю.", "start_ms": 30})
-        corrected = dict(self.action, id="b", cue_id="2", owner_wording="Олена", deadline_wording="до п’ятниці", supersedes="a")
+        corrected = dict(self.action, id="b", cue_id="2", owner_wording="Олена", deadline_wording="п’ятницю", supersedes="a")
         result = self.resolve([self.action, corrected])
         self.assertEqual(len(result), 1)
         self.assertEqual((result[0]["id"], result[0]["quote"], result[0]["due_on"]), ("b", "Ні, у п’ятницю.", "2026-11-27"))
+        self.assertEqual(result[0]["status"], "approved")
+        self.assertIn("1", result[0]["evidence_cue_ids"])
+
+    def test_multiple_corrections_keep_original_owner_evidence(self):
+        self.meeting["cues"].extend([
+            {"id": "2", "speaker": "Олена", "text": "Ні, у п’ятницю.", "start_ms": 30},
+            {"id": "3", "speaker": "Олена", "text": "Ні, у суботу.", "start_ms": 40}])
+        one = dict(self.action, id="b", cue_id="2", owner_wording="Олена", deadline_wording="п’ятницю", supersedes="a")
+        two = dict(one, id="c", cue_id="3", deadline_wording="суботу", supersedes="b")
+        result = self.resolve([self.action, one, two])[0]
+        self.assertEqual(result["status"], "approved")
+        self.assertIn("1", result["evidence_cue_ids"])
 
     def test_missing_cue_and_invalid_correction_do_not_approve(self):
         self.action["cue_id"] = "missing"

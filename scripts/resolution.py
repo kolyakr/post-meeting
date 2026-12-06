@@ -66,20 +66,26 @@ def resolve_actions(meeting, actions, assignable_users):
         result = dict(action)
         reasons = []
         cue = cues.get(action.get("cue_id"))
+        previous = action.get("supersedes")
+        previous_result = next((item for item in resolved if item["id"] == previous), None)
         if cue is None:
             reasons.append("unknown evidence cue")
         result["quote"] = cue["text"] if cue else None
         result["start_ms"] = cue.get("start_ms") if cue else None
         wording = action.get("owner_wording")
         owner = None
+        owner_in_cue = False
         if isinstance(wording, str) and wording.strip():
             first_person = _normal(wording) in ("я", "i")
-            if not cue or not re.search(r"(?<!\w)" + re.escape(_normal(wording)) + r"(?!\w)", _normal(cue["text"])):
-                reasons.append("owner wording absent from evidence")
+            owner_in_cue = bool(cue and re.search(r"(?<!\w)" + re.escape(_normal(wording)) + r"(?!\w)", _normal(cue["text"])))
             name = cue.get("speaker", "") if first_person and cue else wording
             matches = _matches(name, roster)
             if len(matches) == 1:
                 owner = matches[0]
+        inherited_owner = bool(previous_result and previous_result["status"] == "approved" and owner is not None
+                               and previous_result["owner_id"] == owner and previous not in superseded)
+        if wording and not owner_in_cue and not inherited_owner:
+            reasons.append("owner wording absent from evidence")
         if owner is None:
             reasons.append("owner missing or ambiguous")
         if action.get("owner_id") is not None and action["owner_id"] != owner:
@@ -92,13 +98,13 @@ def resolve_actions(meeting, actions, assignable_users):
         deadline = action.get("deadline_wording")
         if deadline and (not cue or _normal(deadline) not in _normal(cue["text"])):
             reasons.append("deadline wording absent from evidence")
-        previous = action.get("supersedes")
         if previous is not None:
             earlier = ids[:len(resolved)]
             if previous not in earlier or previous in superseded or cue is None:
                 reasons.append("invalid correction")
             else:
                 superseded.add(previous)
+        result["evidence_cue_ids"] = (previous_result["evidence_cue_ids"] if inherited_owner and not owner_in_cue else []) + ([cue["id"]] if cue else [])
         result.update(owner_id=owner, assignee_id=assignable_users.get(owner), due_on=due,
                       status="needs_review" if reasons else "approved", review_reasons=reasons)
         resolved.append(result)
