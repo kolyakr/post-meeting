@@ -1,11 +1,14 @@
 import json
 from pathlib import Path
+import subprocess
 import sys
 import unittest
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from intake import intake_identity, merge_tracks, parse_vtt
+from replay import query
 
 
 class IntakeTests(unittest.TestCase):
@@ -55,6 +58,27 @@ class IntakeTests(unittest.TestCase):
     def test_identity_rejects_empty_tracks(self):
         with self.assertRaises(ValueError):
             intake_identity({"started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv"}, [])
+
+    def test_upload_is_stored_once_and_conflicting_mapping_rejected(self):
+        try:
+            query("SELECT 1;")
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("requires local database")
+        payload = {"meeting_id": "intake-test-" + uuid.uuid4().hex, "part_id": "part-1",
+                   "started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv",
+                   "tracks": [{"speaker": "olena", "data": "b25l"}]}
+        def save(value):
+            return query("SELECT meeting_app.accept_upload(:'payload'::jsonb);", "-v", "payload=" + json.dumps(value))
+        self.assertEqual(json.loads(save(payload))["duplicate"], False)
+        self.assertEqual(json.loads(save(payload))["duplicate"], True)
+        changed = dict(payload, tracks=[{"speaker": "unknown", "data": "b25l"}])
+        with self.assertRaises(subprocess.CalledProcessError):
+            save(changed)
+        with self.assertRaises(subprocess.CalledProcessError):
+            query("SELECT payload FROM meeting_app.intake_uploads LIMIT 1;")
+        no_offset = dict(payload, meeting_id=payload["meeting_id"] + "-2", started_at="2026-11-23T10:00:00")
+        with self.assertRaises(subprocess.CalledProcessError):
+            save(no_offset)
 
 
 if __name__ == "__main__":
