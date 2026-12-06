@@ -10,3 +10,4 @@ process.stdout.write(JSON.stringify([{id: "PostMeetingDb", name: "Post-meeting d
 ' > "$cred"
 n8n import:credentials --input="$cred"
 n8n import:workflow --input=/project/n8n/workflows/reference-replay.json
+n8n import:workflow --input=/project/n8n/workflows/recording-intake.json

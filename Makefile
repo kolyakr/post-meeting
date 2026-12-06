@@ -22,12 +22,14 @@ import-sandbox:
 
 workflow:
 	python3 n8n/build_workflow.py
+	python3 n8n/build_intake.py
 
 replay:
 	python3 scripts/replay.py
 
 check:
 	python3 n8n/build_workflow.py --check
+	python3 n8n/build_intake.py --check
 	python3 scripts/replay.py --check
 
 down:

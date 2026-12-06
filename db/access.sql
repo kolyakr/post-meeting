@@ -12,6 +12,8 @@ GRANT SELECT ON ALL TABLES IN SCHEMA meeting_app TO meeting_reader, meeting_writ
 GRANT INSERT ON ALL TABLES IN SCHEMA meeting_app TO meeting_writer;
 REVOKE ALL ON meeting_app.intake_uploads FROM meeting_writer, meeting_reader;
 GRANT EXECUTE ON FUNCTION meeting_app.accept_upload(jsonb) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.record_intake_error(text, text, text) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.complete_intake(jsonb) TO meeting_writer;
 REVOKE ALL ON FUNCTION meeting_app.replay_fixture(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION meeting_app.replay_fixture(jsonb) TO meeting_writer;
 -- Linear delivery queue (004): the writer changes delivery state only through

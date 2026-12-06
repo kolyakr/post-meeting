@@ -4,9 +4,52 @@ import hashlib
 import json
 import math
 import re
+import base64
+from datetime import datetime
+import secrets
+import subprocess
+import urllib.request
+from zoneinfo import ZoneInfo
 
 
 _TIME = re.compile(r"^(\d{2,}):([0-5]\d):([0-5]\d)\.(\d{3})$")
+
+
+def convert_to_flac(content):
+    """Convert a track to 16 kHz mono FLAC without writing audio to disk."""
+    result = subprocess.run(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
+         "-ar", "16000", "-ac", "1", "-c:a", "flac", "-f", "flac", "pipe:1"],
+        input=content, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=300,
+    )
+    return result.stdout
+
+
+def groq_transcriber(api_key, timeout=120):
+    if not api_key:
+        raise ValueError("Groq API key is required")
+
+    def send(content):
+        boundary = "postmeeting-" + secrets.token_hex(16)
+        parts = []
+        for name, value in (("model", "whisper-large-v3"), ("response_format", "verbose_json"),
+                            ("timestamp_granularities[]", "segment"), ("language", "uk")):
+            parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode())
+        parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="track.flac"\r\n'
+                      'Content-Type: audio/flac\r\n\r\n').encode() + content + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode())
+        request = urllib.request.Request("https://api.groq.com/openai/v1/audio/transcriptions",
+            data=b"".join(parts), headers={"Authorization": "Bearer " + api_key,
+                                           "Content-Type": "multipart/form-data; boundary=" + boundary})
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            try:
+                result = json.loads(response.read())
+            except (ValueError, UnicodeError) as exc:
+                raise ValueError("Invalid transcription JSON") from exc
+        if not isinstance(result, dict) or not isinstance(result.get("segments"), list):
+            raise ValueError("Invalid transcription response")
+        return result
+    return send
 
 
 def intake_identity(metadata, tracks):
@@ -91,3 +134,54 @@ def merge_tracks(tracks, silence_threshold):
     for number, (start, _, _, end, speaker, content) in enumerate(segments, 1):
         blocks.append(f"{number}\n{_timestamp(start)} --> {_timestamp(end)}\n<v {html.escape(speaker)}>{html.escape(content)}</v>")
     return "\n\n".join(blocks) + "\n", dropped
+
+
+def process_recording(metadata, tracks, persist, convert, transcribe, record_error, upload_limit, silence_threshold):
+    """Persist the upload, then produce cues or record a failure and stop.
+
+    Callbacks form the boundary for the database, converter and provider. No
+    downstream work is invoked here. A failed persistence raises immediately;
+    conversion and provider failures are recorded against the accepted upload.
+    """
+    try:
+        start = datetime.fromisoformat(metadata["started_at"])
+        if start.utcoffset() is None:
+            raise ValueError("Start time requires a UTC offset")
+        ZoneInfo(metadata["timezone"])
+        roster = metadata["roster"]
+        if not isinstance(roster, dict) or not tracks or not isinstance(upload_limit, int) or upload_limit <= 0:
+            raise ValueError("Invalid recording metadata")
+        for track in tracks:
+            if track.get("speaker") != "unknown" and track.get("speaker") not in roster:
+                raise ValueError("Track must map to a roster ID or unknown")
+        identity = intake_identity(metadata, tracks)
+    except (KeyError, TypeError) as exc:
+        raise ValueError("Invalid recording metadata") from exc
+    ordered = sorted(tracks, key=lambda t: (hashlib.sha256(t["content"]).digest(), t["speaker"]))
+    upload = dict(metadata, **identity, tracks=[{"speaker": track["speaker"],
+                   "data": base64.b64encode(track["content"]).decode("ascii")} for track in ordered])
+    accepted = persist(upload)
+    if isinstance(accepted, dict) and accepted.get("duplicate") and accepted.get("result") is not None:
+        return accepted["result"]
+    stage = "conversion_failed"
+    try:
+        merged_tracks = []
+        for track in ordered:
+            converted = convert(track["content"])
+            if not isinstance(converted, bytes) or not converted:
+                raise ValueError("Conversion did not produce audio")
+            if len(converted) > upload_limit:
+                stage = "upload_limit_exceeded"
+                raise ValueError("Converted track exceeds upload limit")
+            stage = "transcription_failed"
+            response = transcribe(converted)
+            label = "unknown" if track["speaker"] == "unknown" else roster[track["speaker"]]
+            merged_tracks.append({"speaker": label, "response": response})
+            stage = "conversion_failed"
+        stage = "invalid_transcription"
+        vtt, dropped = merge_tracks(merged_tracks, silence_threshold)
+        cues = parse_vtt(vtt)
+    except Exception as exc:
+        record_error(identity, stage)
+        raise ValueError("Recording intake failed: " + stage) from exc
+    return dict(metadata, **identity, version=1, cues=cues, transcript_vtt=vtt, dropped_segments=dropped)

@@ -9,9 +9,10 @@ try:
 except FileExistsError:
     print("Using existing .env")
 else:
-    keys = [s.split("=")[0] for s in (root / ".env.example").read_text(encoding="utf-8").splitlines()
+    settings = [s.split("=", 1) for s in (root / ".env.example").read_text(encoding="utf-8").splitlines()
             if s and not s.startswith("#")]
     with os.fdopen(fd, "w") as output:
-        for key in keys:
-            print(f"{key}={secrets.token_hex(24)}", file=output)
+        for key, default in settings:
+            value = secrets.token_hex(24) if key in {"POSTGRES_PASSWORD", "WORKFLOW_DB_PASSWORD", "GRAFANA_DB_PASSWORD", "GRAFANA_ADMIN_PASSWORD", "N8N_ENCRYPTION_KEY"} else default
+            print(f"{key}={value}", file=output)
     print("Created .env")
