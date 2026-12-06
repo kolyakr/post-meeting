@@ -26,6 +26,7 @@ class ResolutionTests(unittest.TestCase):
 
     def test_named_owner_and_no_deadline(self):
         self.action.update(owner_wording="Ігор", deadline_wording=None)
+        self.meeting["cues"][0]["text"] = "Ігор зробить це."
         result = self.resolve()[0]
         self.assertEqual((result["owner_id"], result["due_on"], result["status"]), ("ihor", None, "approved"))
 
@@ -57,6 +58,12 @@ class ResolutionTests(unittest.TestCase):
 
     def test_first_person_wording_must_appear_in_evidence(self):
         self.meeting["cues"][0]["text"] = "Це має зробити хтось інший."
+        self.assertEqual(self.resolve()[0]["status"], "needs_review")
+
+    def test_named_owner_and_deadline_must_be_in_evidence(self):
+        self.action.update(owner_wording="Ігор", deadline_wording="завтра")
+        self.assertEqual(self.resolve()[0]["status"], "needs_review")
+        self.meeting["cues"][0]["text"] = "Ігор зробить це."
         self.assertEqual(self.resolve()[0]["status"], "needs_review")
 
 

@@ -74,8 +74,8 @@ def resolve_actions(meeting, actions, assignable_users):
         owner = None
         if isinstance(wording, str) and wording.strip():
             first_person = _normal(wording) in ("я", "i")
-            if first_person and (not cue or not re.search(r"(?<!\w)" + re.escape(_normal(wording)) + r"(?!\w)", _normal(cue["text"]))):
-                reasons.append("first-person wording absent from evidence")
+            if not cue or not re.search(r"(?<!\w)" + re.escape(_normal(wording)) + r"(?!\w)", _normal(cue["text"])):
+                reasons.append("owner wording absent from evidence")
             name = cue.get("speaker", "") if first_person and cue else wording
             matches = _matches(name, roster)
             if len(matches) == 1:
@@ -89,6 +89,9 @@ def resolve_actions(meeting, actions, assignable_users):
         due, known = _due(action.get("deadline_wording"), local_date)
         if not known:
             reasons.append("date is ambiguous")
+        deadline = action.get("deadline_wording")
+        if deadline and (not cue or _normal(deadline) not in _normal(cue["text"])):
+            reasons.append("deadline wording absent from evidence")
         previous = action.get("supersedes")
         if previous is not None:
             earlier = ids[:len(resolved)]
