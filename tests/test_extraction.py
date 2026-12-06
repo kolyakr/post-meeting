@@ -1,10 +1,11 @@
 import json
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from extraction import build_request, extract, validate_response
+from extraction import build_request, extract, groq_provider, validate_response
 
 
 class ExtractionTests(unittest.TestCase):
@@ -50,6 +51,22 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(result["actions"][0]["quote"], self.cues[0]["text"])
         with self.assertRaises(ValueError):
             extract(meeting, lambda request: "invalid")
+
+    @patch("extraction.urllib.request.urlopen")
+    def test_groq_adapter_sends_request_and_returns_model_content(self, urlopen):
+        response = {"choices": [{"message": {"content": "{}"}}]}
+        urlopen.return_value.__enter__.return_value.read.return_value = json.dumps(response).encode()
+        provider = groq_provider("test-key")
+        self.assertEqual(provider({"model": "test"}), "{}")
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.groq.com/openai/v1/chat/completions")
+        self.assertEqual(json.loads(request.data), {"model": "test"})
+
+    @patch("extraction.urllib.request.urlopen")
+    def test_groq_adapter_rejects_invalid_envelope(self, urlopen):
+        urlopen.return_value.__enter__.return_value.read.return_value = b'{}'
+        with self.assertRaises(ValueError):
+            groq_provider("test-key")({"model": "test"})
 
 
 if __name__ == "__main__":

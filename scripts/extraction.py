@@ -1,5 +1,6 @@
 """Validate proposed extraction against the stored transcript cues."""
 import json
+import urllib.request
 
 
 PROMPT = """Extract meeting commitments and decisions from the supplied numbered cues.
@@ -22,6 +23,28 @@ def build_request(meeting, model="llama-3.3-70b-versatile"):
 
 def extract(meeting, provider):
     return validate_response(provider(build_request(meeting)), meeting["cues"])
+
+
+def groq_provider(api_key, timeout=45):
+    if not api_key:
+        raise ValueError("Groq API key is required")
+
+    def send(payload):
+        request = urllib.request.Request(
+            "https://api.groq.com/openai/v1/chat/completions",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            try:
+                content = json.loads(response.read())["choices"][0]["message"]["content"]
+            except (ValueError, KeyError, IndexError, TypeError) as exc:
+                raise ValueError("Invalid Groq response envelope") from exc
+        if not isinstance(content, str):
+            raise ValueError("Invalid Groq response content")
+        return content
+
+    return send
 
 
 def validate_response(raw, cues):
