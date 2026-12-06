@@ -1,0 +1,341 @@
+{
+  "id": "PostMeetingSandboxDelivery",
+  "name": "Post-meeting · Sandbox delivery",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "manual",
+      "name": "Start delivery",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fixture",
+      "name": "Reference meeting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{json: {\"version\": 1, \"meeting_id\": \"demo-onboarding-20261123\", \"started_at\": \"2026-11-23T10:00:00+02:00\", \"timezone\": \"Europe/Kyiv\", \"part_id\": \"demo-vtt-01\", \"roster\": {\"olena\": \"Олена\", \"ihor\": \"Ігор\"}, \"actions\": [{\"id\": \"missing-documents\", \"description\": \"Надіслати перелік відсутніх актів\", \"cue_id\": \"1\", \"owner_wording\": \"Я\", \"owner_id\": \"olena\", \"deadline_wording\": \"до п’ятниці\", \"due_on\": \"2026-11-27\"}, {\"id\": \"reconcile-balances\", \"description\": \"Звірити залишки\", \"cue_id\": \"4\", \"owner_wording\": null, \"owner_id\": null, \"deadline_wording\": null, \"due_on\": null}], \"decisions\": [{\"cue_id\": \"3\", \"text\": \"Звітуємо щотижня.\"}], \"cues\": [{\"id\": \"1\", \"start_ms\": 252000, \"end_ms\": 257000, \"speaker\": \"Олена\", \"text\": \"Я надішлю перелік відсутніх актів до п’ятниці.\"}, {\"id\": \"2\", \"start_ms\": 270000, \"end_ms\": 273000, \"speaker\": \"Ігор\", \"text\": \"Можна було б переглянути шаблон.\"}, {\"id\": \"3\", \"start_ms\": 300000, \"end_ms\": 303000, \"speaker\": \"Ігор\", \"text\": \"Звітуємо щотижня.\"}, {\"id\": \"4\", \"start_ms\": 320000, \"end_ms\": 324000, \"speaker\": \"Ігор\", \"text\": \"Хтось має звірити залишки.\"}]}}];"
+      }
+    },
+    {
+      "id": "persist",
+      "name": "Store and preview",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.replay_fixture($1::jsonb) AS preview",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "name": "Prepare delivery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const preview = $json.preview;\nconst task = preview.tasks[0];\nconst cfg = {\"team\": \"0e2f8461-bb51-4188-ba2f-a01c11597e41\", \"users\": {\"olena\": \"b61ce1ef-049a-46cb-90e2-99a2f686b600\"}, \"reserved\": {\"missing-documents\": \"e1204e8d-a96b-4f91-bcbf-ec6ce5ad2508\"}, \"channel\": \"C0CNRTHMGLB\"};\nconst issueId = cfg.reserved[task.id];\nif (!issueId) { throw new Error('No reserved Linear issue id for ' + task.id); }\nconst issue = {\n  id: issueId,\n  teamId: cfg.team,\n  title: task.description,\n  assigneeId: cfg.users[task.owner_id],\n  dueDate: task.due_on,\n  description: \"Source quote: \\\"\" + task.quote + \"\\\" (cue at \" + task.start_ms +\n    \" ms, \" + preview.meeting_id + \"/\" + preview.part_id + \")\"\n};\nconst decisions = preview.decisions.map(d => '• Decision: ' + d).join('\\n');\nreturn [{ json: {\n  find_request: { query: \"query($id: String!) { issue(id: $id) { id identifier url } }\", variables: { id: issueId } },\n  create_request: { query: \"mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }\", variables: { input: issue } },\n  issue_id: issueId,\n  channel: cfg.channel,\n  recap_prefix: '*Post-meeting recap* — `' + preview.meeting_id + '`\\n' + decisions + '\\n',\n  pending_reviews: preview.pending_reviews\n} }];\n"
+      }
+    },
+    {
+      "id": "find",
+      "name": "Find Linear issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LinearSandboxKey",
+          "name": "Linear sandbox key"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linear.app/graphql",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.find_request }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "exists",
+      "name": "Issue exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-found",
+              "leftValue": "={{ $json.data.issue ? 'found' : 'missing' }}",
+              "rightValue": "found",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "reuse",
+      "name": "Reuse issue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "\nconst prep = $('Prepare delivery').first().json;\nconst found = $input.first().json.data.issue;\nreturn [{ json: {\n  issue: { identifier: found.identifier, url: found.url },\n  channel: prep.channel,\n  recap_prefix: prep.recap_prefix,\n  pending_reviews: prep.pending_reviews\n} }];\n"
+      }
+    },
+    {
+      "id": "create",
+      "name": "Create Linear issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        120
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LinearSandboxKey",
+          "name": "Linear sandbox key"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linear.app/graphql",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Prepare delivery').first().json.create_request }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "normalize",
+      "name": "Normalize issue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        120
+      ],
+      "parameters": {
+        "jsCode": "\nconst prep = $('Prepare delivery').first().json;\nconst created = $input.first().json.data.issueCreate.issue;\nreturn [{ json: {\n  issue: { identifier: created.identifier, url: created.url },\n  channel: prep.channel,\n  recap_prefix: prep.recap_prefix,\n  pending_reviews: prep.pending_reviews\n} }];\n"
+      }
+    },
+    {
+      "id": "recap",
+      "name": "Build recap",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst item = $input.first().json;\nconst link = \"<\" + item.issue.url + \"|\" + item.issue.identifier + \">\";\nconst text = item.recap_prefix +\n  \"• Assigned: \" + link + \" (due 2026-11-27)\\n\" +\n  \"• Pending review: \" + item.pending_reviews;\nreturn [{ json: { slack_request: { channel: item.channel, text: text } } }];\n"
+      }
+    },
+    {
+      "id": "slack",
+      "name": "Post Slack recap",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SlackSandboxBot",
+          "name": "Slack sandbox bot"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.slack_request }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Start delivery": {
+      "main": [
+        [
+          {
+            "node": "Reference meeting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reference meeting": {
+      "main": [
+        [
+          {
+            "node": "Store and preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store and preview": {
+      "main": [
+        [
+          {
+            "node": "Prepare delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare delivery": {
+      "main": [
+        [
+          {
+            "node": "Find Linear issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Linear issue": {
+      "main": [
+        [
+          {
+            "node": "Issue exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issue exists?": {
+      "main": [
+        [
+          {
+            "node": "Reuse issue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Linear issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reuse issue": {
+      "main": [
+        [
+          {
+            "node": "Build recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Linear issue": {
+      "main": [
+        [
+          {
+            "node": "Normalize issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize issue": {
+      "main": [
+        [
+          {
+            "node": "Build recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build recap": {
+      "main": [
+        [
+          {
+            "node": "Post Slack recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

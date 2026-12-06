@@ -12,4 +12,37 @@ GRANT SELECT ON ALL TABLES IN SCHEMA meeting_app TO meeting_reader, meeting_writ
 GRANT INSERT ON ALL TABLES IN SCHEMA meeting_app TO meeting_writer;
 REVOKE ALL ON FUNCTION meeting_app.replay_fixture(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION meeting_app.replay_fixture(jsonb) TO meeting_writer;
+-- Linear delivery queue (004): the writer changes delivery state only through
+-- these functions, which run with the schema owner's rights.
+REVOKE INSERT, UPDATE, DELETE ON meeting_app.linear_deliveries, meeting_app.linear_delivery_attempts
+    FROM meeting_writer;
+REVOKE ALL ON FUNCTION
+    meeting_app.approve_and_enqueue(text, text, text, text, text, text, integer),
+    meeting_app.claim_linear_delivery(text, integer, text),
+    meeting_app.held_linear_delivery(uuid, text),
+    meeting_app.begin_linear_create(uuid, text),
+    meeting_app.record_linear_result(uuid, text, text, text, text, text)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION
+    meeting_app.approve_and_enqueue(text, text, text, text, text, text, integer),
+    meeting_app.claim_linear_delivery(text, integer, text),
+    meeting_app.begin_linear_create(uuid, text),
+    meeting_app.record_linear_result(uuid, text, text, text, text, text)
+    TO meeting_writer;
+-- Slack recap queue (005): the writer changes recap state only through these
+-- functions, which run with the schema owner's rights.
+REVOKE INSERT, UPDATE, DELETE ON meeting_app.slack_recaps, meeting_app.slack_recap_attempts
+    FROM meeting_writer;
+REVOKE ALL ON FUNCTION
+    meeting_app.request_slack_recap(text, text, jsonb, integer, integer),
+    meeting_app.claim_slack_recap(text, integer, text),
+    meeting_app.begin_slack_post(text, text, integer),
+    meeting_app.record_slack_result(text, text, integer, text, text, text)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION
+    meeting_app.request_slack_recap(text, text, jsonb, integer, integer),
+    meeting_app.claim_slack_recap(text, integer, text),
+    meeting_app.begin_slack_post(text, text, integer),
+    meeting_app.record_slack_result(text, text, integer, text, text, text)
+    TO meeting_writer;
 COMMIT;

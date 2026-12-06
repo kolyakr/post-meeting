@@ -12,10 +12,13 @@ up: setup
 	$(MAKE) import
 
 migrate:
-	$(compose) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d meetings -f /project/db/migrations/001_foundation.sql -f /project/db/access.sql
+	$(compose) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d meetings -f /project/db/migrations/001_foundation.sql -f /project/db/migrations/004_linear_delivery.sql -f /project/db/migrations/005_slack_delivery.sql -f /project/db/access.sql
 
 import:
 	$(compose) exec -T n8n sh /project/n8n/import.sh
+
+import-sandbox:
+	$(compose) exec -T n8n sh /project/n8n/import_sandbox.sh
 
 workflow:
 	python3 n8n/build_workflow.py

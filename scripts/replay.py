@@ -2,6 +2,7 @@
 import argparse
 import json
 import subprocess
+import sys
 
 from fixture import reference_payload, SAMPLE, ROOT
 
@@ -11,7 +12,7 @@ def query(sql, *psql_options):
         ["docker", "--context", "orbstack", "compose", "exec", "-T", "postgres", "sh", "-ec",
          'PGPASSWORD="$WORKFLOW_DB_PASSWORD" exec psql -h 127.0.0.1 -U meeting_writer -d meetings -XqAt -v ON_ERROR_STOP=1 "$@"',
          "psql", *psql_options],
-        cwd=ROOT, input=sql, text=True, stdout=subprocess.PIPE, check=True)
+        cwd=ROOT, input=sql, text=True, encoding="utf-8", stdout=subprocess.PIPE, check=True)
     return result.stdout.strip()
 
 
@@ -22,13 +23,14 @@ def replay(payload):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     check = parser.parse_args().check
     payload = reference_payload()
     result = replay(payload)
     if check:
-        expected = json.loads((SAMPLE / "expected.json").read_text())
+        expected = json.loads((SAMPLE / "expected.json").read_text(encoding="utf-8"))
         if result != expected or replay(payload) != expected:
             raise SystemExit("Replay output differs from expected.json")
         counts = query("""

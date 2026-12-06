@@ -34,7 +34,7 @@ serialized = json.dumps(workflow, indent=2, ensure_ascii=False) + "\n"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--check", action="store_true")
 if parser.parse_args().check:
-    if output.read_text() != serialized:
+    if output.read_text(encoding="utf-8") != serialized:
         sys.exit("Workflow export is stale. Run make workflow.")
 else:
-    output.write_text(serialized)
+    output.write_text(serialized, encoding="utf-8")
