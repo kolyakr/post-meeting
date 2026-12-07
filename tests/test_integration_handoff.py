@@ -84,6 +84,29 @@ class HandoffTests(unittest.TestCase):
         self.assertIn('TST-2', self.slack.text(first))
         self.assertIn('Pending review: 0', self.slack.text(first))
 
+    def test_real_review_transaction_drives_delivery_and_recap(self):
+        if admin("SELECT to_regprocedure('meeting_app.submit_review(text,text,text,text,uuid,integer,text,text,text,date)') IS NOT NULL;") != 't':
+            self.skipTest('requires the chair-review migration')
+        chair = 'handoff-chair-' + uuid.uuid4().hex
+        submission = str(uuid.uuid4())
+        admin("INSERT INTO meeting_app.review_chairs(user_id) VALUES (:'u');", u=chair)
+        try:
+            replay(self.payload)
+            config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel',
+                      'assignable_users': {'olena': 'linear-olena', 'ihor': 'linear-ihor'}}
+            delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
+            ts = next(iter(self.slack.messages))
+            result = json.loads(sql("SELECT meeting_app.submit_review(:'m', :'p', 'reconcile-balances', :'actor', :'submission'::uuid, 0, 'approve', 'Звірити залишки', 'ihor', '2026-11-30'::date);",
+                                    m=self.mid, p=self.pid, actor=chair, submission=submission))
+            self.assertEqual((result['status'], result['owner_id']), ('approved', 'ihor'))
+            delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
+            self.assertEqual(len(self.slack.posts), 1)
+            self.assertIn('TST-2', self.slack.text(ts))
+            self.assertIn('Pending review: 0', self.slack.text(ts))
+            self.assertEqual(admin("SELECT actor_id FROM meeting_app.review_audit WHERE submission_id=:'s'::uuid;", s=submission), chair)
+        finally:
+            admin("DELETE FROM meeting_app.review_audit WHERE submission_id=:'s'::uuid; DELETE FROM meeting_app.review_submissions WHERE submission_id=:'s'::uuid; DELETE FROM meeting_app.review_versions WHERE meeting_id=:'m'; DELETE FROM meeting_app.review_chairs WHERE user_id=:'u';", s=submission, m=self.mid, u=chair)
+
     def test_delivery_cycle_leaves_uncertain_result_for_a_later_cycle(self):
         replay(self.payload)
         linear = FakeLinear(create=['lost'])
