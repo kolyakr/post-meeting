@@ -10,6 +10,17 @@ ALTER ROLE meeting_reader PASSWORD :'reader_password';
 GRANT USAGE ON SCHEMA meeting_app TO meeting_writer, meeting_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA meeting_app TO meeting_reader, meeting_writer;
 GRANT INSERT ON ALL TABLES IN SCHEMA meeting_app TO meeting_writer;
+-- Older branches can share a database volume with the recording intake branch.
+-- Do not accidentally expose stored uploads when granting access to other tables.
+DO $$ BEGIN
+  IF to_regclass('meeting_app.intake_uploads') IS NOT NULL THEN
+    REVOKE ALL ON meeting_app.intake_uploads FROM meeting_reader, meeting_writer;
+  END IF;
+END $$;
+REVOKE ALL ON meeting_app.review_chairs, meeting_app.review_versions, meeting_app.review_submissions, meeting_app.review_audit
+    FROM meeting_reader, meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.get_review(text, text, text, text),
+    meeting_app.submit_review(text, text, text, text, uuid, integer, text, text, text, date) TO meeting_writer;
 REVOKE ALL ON FUNCTION meeting_app.replay_fixture(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION meeting_app.replay_fixture(jsonb) TO meeting_writer;
 -- Linear delivery queue (004): the writer changes delivery state only through
