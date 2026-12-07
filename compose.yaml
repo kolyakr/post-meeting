@@ -56,6 +56,14 @@ services:
       postgres:
         condition: service_healthy
 
+  resolution:
+    image: python:3.12-slim
+    user: "65534:65534"
+    working_dir: /app
+    command: ["python", "resolution_service.py"]
+    volumes:
+      - ./scripts:/app:ro
+
 volumes:
   pg_data:
   n8n_data:
