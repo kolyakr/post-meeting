@@ -33,7 +33,8 @@ def groq_provider(api_key, timeout=45):
         request = urllib.request.Request(
             "https://api.groq.com/openai/v1/chat/completions",
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+            headers={"Authorization": "Bearer " + api_key, "User-Agent": "post-meeting/1.0",
+                     "Content-Type": "application/json"},
         )
         with urllib.request.urlopen(request, timeout=timeout) as response:
             try:
