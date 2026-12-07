@@ -74,5 +74,6 @@ def validate_response(raw, cues):
                     if name not in item or (item[name] is not None and not isinstance(item[name], str)):
                         raise ValueError("Missing or invalid original wording")
             cue = cue_map[item["cue_id"]]
-            output[kind].append(dict(item, quote=cue["text"], start_ms=cue["start_ms"]))
+            keys = ("id", "description", "cue_id", "owner_wording", "deadline_wording") if kind == "actions" else ("cue_id", "text")
+            output[kind].append(dict({key: item[key] for key in keys}, quote=cue["text"], start_ms=cue["start_ms"]))
     return output

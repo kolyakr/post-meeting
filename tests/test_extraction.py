@@ -3,9 +3,15 @@ import sys
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+import subprocess
+import tempfile
+import os
+import shutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from extraction import build_request, extract, groq_provider, validate_response
+from fixture import reference_payload
+from replay import query, replay
 
 
 class ExtractionTests(unittest.TestCase):
@@ -20,6 +26,13 @@ class ExtractionTests(unittest.TestCase):
         result = validate_response(json.dumps(self.response), self.cues)
         self.assertEqual(result["actions"][0]["quote"], self.cues[0]["text"])
         self.assertEqual(result["actions"][0]["start_ms"], 42)
+
+    def test_model_cannot_set_delivery_or_correction_fields(self):
+        self.response["actions"][0].update(status="approved", owner_id="other", supersedes="other-action")
+        action = validate_response(json.dumps(self.response), self.cues)["actions"][0]
+        self.assertNotIn("status", action)
+        self.assertNotIn("owner_id", action)
+        self.assertNotIn("supersedes", action)
 
     def test_empty_is_valid(self):
         self.assertEqual(validate_response('{"actions": [], "decisions": []}', self.cues), {"actions": [], "decisions": []})
@@ -67,6 +80,68 @@ class ExtractionTests(unittest.TestCase):
         urlopen.return_value.__enter__.return_value.read.return_value = b'{}'
         with self.assertRaises(ValueError):
             groq_provider("test-key")({"model": "test"})
+
+    def test_workflow_validator_uses_stored_evidence_and_rejects_unknown_cues(self):
+        if not shutil.which("node"):
+            self.skipTest("requires Node.js to exercise the n8n JavaScript validator")
+        source = Path(__file__).resolve().parents[1] / "n8n/extraction_validator.js"
+        runner = """
+const fs = require('fs');
+const arg = JSON.parse(fs.readFileSync(0, 'utf8'));
+try {
+ const fn = new Function('$input', '$', fs.readFileSync(arg.path, 'utf8'));
+ const input = {first: () => ({json: {choices: [{message: {content: JSON.stringify(arg.response)}}]}})};
+ const prior = () => ({first: () => ({json: {meeting: {cues: arg.cues}}})});
+ console.log(JSON.stringify(fn(input, prior)[0].json));
+} catch (e) { process.exit(3); }
+"""
+        def run(response):
+            return subprocess.run(["node", "-e", runner], input=json.dumps({"path": str(source), "cues": self.cues, "response": response}),
+                                  capture_output=True, text=True)
+        result = run(self.response)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)["actions"][0]["quote"], self.cues[0]["text"])
+        self.response["actions"][0]["status"] = "approved"
+        self.assertNotIn("status", json.loads(run(self.response).stdout)["actions"][0])
+        self.assertEqual(run({"actions": [], "decisions": []}).returncode, 0)
+        self.response["actions"][0]["cue_id"] = "unknown"
+        self.assertNotEqual(run(self.response).returncode, 0)
+
+    def test_extraction_workflow_export_is_current_and_validates_before_output(self):
+        root = Path(__file__).resolve().parents[1]
+        subprocess.run([sys.executable, str(root / "n8n/build_extraction.py"), "--check"], check=True)
+        workflow = json.loads((root / "n8n/workflows/extraction.json").read_text(encoding="utf-8"))
+        self.assertIn("Validate evidence", [node["name"] for node in workflow["nodes"]])
+        self.assertEqual(workflow["connections"]["Groq extraction"]["main"][0][0]["node"], "Validate evidence")
+        self.assertEqual(workflow["connections"]["Receive transcript"]["main"][0][0]["node"], "Load stored evidence")
+
+    def test_workflow_loads_original_cues_from_database(self):
+        try:
+            query("SELECT 1;")
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("requires local database")
+        fixture = reference_payload()
+        replay(fixture)
+        root = Path(__file__).resolve().parents[1]
+        workflow = json.loads((root / "n8n/workflows/extraction.json").read_text(encoding="utf-8"))
+        node = next(node for node in workflow["nodes"] if node["name"] == "Load stored evidence")
+        sql = node["parameters"]["query"].replace("$1", ":'mid'").replace("$2", ":'pid'")
+        result = json.loads(query(sql, "-v", "mid=" + fixture["meeting_id"], "-v", "pid=" + fixture["part_id"]))
+        self.assertEqual(result["cues"], sorted(fixture["cues"], key=lambda cue: (cue["start_ms"], cue["id"])))
+        self.assertEqual(result["roster"], fixture["roster"])
+
+    def test_workflow_can_import_without_configured_provider_key(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "n8n"
+            log = Path(directory) / "calls"
+            executable.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_CALLS"\n', encoding="utf-8")
+            executable.chmod(0o700)
+            env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"], TEST_CALLS=str(log), GROQ_API_KEY="")
+            subprocess.run(["sh", str(root / "n8n/import_extraction.sh")], env=env, check=True, capture_output=True)
+            calls = log.read_text(encoding="utf-8")
+            self.assertIn("import:workflow", calls)
+            self.assertNotIn("import:credentials", calls)
 
 
 if __name__ == "__main__":
