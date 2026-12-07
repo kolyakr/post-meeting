@@ -1,6 +1,29 @@
 BEGIN;
 SET LOCAL search_path TO meeting_app;
 
+-- Only a database administrator may configure the destinations used by the
+-- authenticated integration form. Workflow input never supplies these values.
+CREATE TABLE IF NOT EXISTS integration_settings (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    config jsonb NOT NULL CHECK (
+        jsonb_typeof(config) IS NOT DISTINCT FROM 'object' AND
+        jsonb_typeof(config->'team_id') IS NOT DISTINCT FROM 'string' AND nullif(btrim(config->>'team_id'), '') IS NOT NULL AND
+        jsonb_typeof(config->'channel_id') IS NOT DISTINCT FROM 'string' AND nullif(btrim(config->>'channel_id'), '') IS NOT NULL AND
+        jsonb_typeof(config->'assignable_users') IS NOT DISTINCT FROM 'object'
+    )
+);
+
+CREATE OR REPLACE FUNCTION integration_config() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = meeting_app, pg_temp AS $$
+DECLARE result jsonb;
+BEGIN
+    SELECT config INTO result FROM integration_settings WHERE singleton;
+    IF result IS NULL THEN RAISE EXCEPTION 'Integration destinations have not been configured'; END IF;
+    RETURN result;
+END;
+$$;
+REVOKE ALL ON FUNCTION integration_config() FROM PUBLIC;
+
 -- A row is recorded after a processing attempt finishes. Unfinished attempts
 -- do not contribute a fabricated duration.
 CREATE TABLE IF NOT EXISTS processing_runs (

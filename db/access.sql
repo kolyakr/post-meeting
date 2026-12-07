@@ -20,6 +20,8 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+REVOKE ALL ON meeting_app.integration_settings FROM meeting_reader, meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.integration_config() TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.sync_delivery(text, text, text, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.store_resolution(text, text, jsonb, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.store_transcript(jsonb) TO meeting_writer;

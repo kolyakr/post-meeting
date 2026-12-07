@@ -86,8 +86,25 @@ recording_pipeline = {'id': 'PostMeetingRecordingPipeline', 'name': 'Post-meetin
 for source, target in zip(recording_nodes, recording_nodes[1:]):
     recording_pipeline['connections'][source['name']] = {'main': [[{'node': target['name'], 'type': 'main', 'index': 0}]]}
 
+form_node, prepare_tracks = json.loads((ROOT / 'n8n/integration-form-template.json').read_text(encoding='utf-8'))
+form_node['webhookId'] = 'post-meeting-integrated-recording'
+form_node['parameters']['formTitle'] = 'Post-meeting recording and follow-up'
+form_nodes = [form_node, prepare_tracks,
+    pg('config', 'Load delivery configuration', [480, 0],
+       'SELECT meeting_app.integration_config() AS config', '={{ [] }}'),
+    code('combine', 'Prepare recording and destination', [720, 0],
+         "const c = $input.first().json.config; return [{json: {recording: $('Prepare tracks').first().json, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"),
+    call('pipeline', 'Process recording', [960, 0], 'PostMeetingRecordingPipeline'),
+]
+integrated_form = {'id': 'PostMeetingIntegratedRecordingForm', 'name': 'Post-meeting · Recording and follow-up',
+                   'active': False, 'settings': {'executionOrder': 'v1', 'saveDataSuccessExecution': 'none',
+                   'saveDataErrorExecution': 'none', 'saveManualExecutions': False}, 'nodes': form_nodes, 'connections': {}}
+for source, target in zip(form_nodes, form_nodes[1:]):
+    integrated_form['connections'][source['name']] = {'main': [[{'node': target['name'], 'type': 'main', 'index': 0}]]}
+
 outputs = {OUTPUT: workflow, ROOT / 'n8n/workflows/meeting-pipeline.json': pipeline,
-           ROOT / 'n8n/workflows/recording-pipeline.json': recording_pipeline}
+           ROOT / 'n8n/workflows/recording-pipeline.json': recording_pipeline,
+           ROOT / 'n8n/workflows/integrated-recording-form.json': integrated_form}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--check', action='store_true')
 check = parser.parse_args().check

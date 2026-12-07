@@ -15,6 +15,7 @@ from replay import replay, query
 import linear_worker
 import slack_worker
 import delivery_cycle
+import configure_integration
 from test_linear_recovery import FakeLinear
 from test_slack_recovery import FakeSlack
 from test_telemetry import admin
@@ -180,6 +181,49 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(intake['parameters']['url'], 'http://intake:8080/recording')
         pipeline = next(node for node in nodes if node['name'] == 'Process transcript')
         self.assertEqual(pipeline['parameters']['workflowId'], 'PostMeetingPipeline')
+
+    def test_integrated_form_uses_operator_configuration(self):
+        workflow = json.loads((ROOT / 'n8n/workflows/integrated-recording-form.json').read_text())
+        nodes = workflow['nodes']
+        form = next(node for node in nodes if node['type'] == 'n8n-nodes-base.formTrigger')
+        self.assertEqual(form['parameters']['authentication'], 'n8nUserAuth')
+        self.assertFalse(workflow['active'])
+        names = [node['name'] for node in nodes]
+        self.assertLess(names.index('Load delivery configuration'), names.index('Process recording'))
+        config = next(node for node in nodes if node['name'] == 'Load delivery configuration')
+        self.assertIn('meeting_app.integration_config()', config['parameters']['query'])
+        pipeline = next(node for node in nodes if node['name'] == 'Process recording')
+        self.assertEqual(pipeline['parameters']['workflowId'], 'PostMeetingRecordingPipeline')
+        fields = form['parameters']['formFields']['values']
+        self.assertFalse({'team_id', 'channel_id', 'assignable_users'} & {field['fieldName'] for field in fields})
+
+    def test_integrated_form_template_matches_intake_stage(self):
+        stage_path = Path(os.environ.get('POST_MEETING_INTAKE_WORKFLOW', ROOT / 'n8n/workflows/recording-intake.json'))
+        if not stage_path.exists():
+            self.skipTest('requires the recording-intake branch')
+        stage = json.loads(stage_path.read_text())
+        expected = [next(node for node in stage['nodes'] if node['name'] == name)
+                    for name in ('Upload recording', 'Prepare tracks')]
+        template = json.loads((ROOT / 'n8n/integration-form-template.json').read_text())
+        self.assertEqual(template, expected, 'Update the integration form template when the intake form changes')
+
+    def test_operator_configuration_is_readable_but_not_writable_by_workflow(self):
+        privileges = admin("SELECT has_table_privilege('meeting_writer', 'meeting_app.integration_settings', 'INSERT'), has_table_privilege('meeting_writer', 'meeting_app.integration_settings', 'UPDATE'), has_function_privilege('meeting_writer', 'meeting_app.integration_config()', 'EXECUTE');")
+        self.assertEqual(privileges, 'f|f|t')
+        configured = admin("BEGIN; DELETE FROM meeting_app.integration_settings; INSERT INTO meeting_app.integration_settings(singleton, config) VALUES (true, '{\"team_id\":\"synthetic-team\",\"channel_id\":\"synthetic-channel\",\"assignable_users\":{}}'); SET LOCAL ROLE meeting_writer; SELECT meeting_app.integration_config(); ROLLBACK;")
+        self.assertEqual(json.loads(configured)['team_id'], 'synthetic-team')
+        with self.assertRaises(subprocess.CalledProcessError):
+            admin("BEGIN; DELETE FROM meeting_app.integration_settings; SET LOCAL ROLE meeting_writer; SELECT meeting_app.integration_config(); ROLLBACK;")
+        with self.assertRaises(subprocess.CalledProcessError):
+            admin("BEGIN; DELETE FROM meeting_app.integration_settings; INSERT INTO meeting_app.integration_settings(config) VALUES ('{}'); ROLLBACK;")
+
+    def test_operator_configuration_rejects_missing_or_invalid_destinations(self):
+        valid = {'team_id': 'team', 'channel_id': 'channel', 'assignable_users': {'olena': 'user'}}
+        self.assertEqual(configure_integration.validate(valid), valid)
+        for invalid in ({}, dict(valid, team_id=' '), dict(valid, assignable_users={'olena': ''}),
+                        dict(valid, assignable_users={'olena': 3}), dict(valid, unexpected=True)):
+            with self.subTest(config=invalid), self.assertRaises(ValueError):
+                configure_integration.validate(invalid)
 
     def test_intake_result_is_accepted_by_transcript_store(self):
         # The intake branch supplies this module when the stages are integrated.
