@@ -16,6 +16,9 @@ DO $$ BEGIN
   IF to_regclass('meeting_app.intake_uploads') IS NOT NULL THEN
     REVOKE ALL ON meeting_app.intake_uploads FROM meeting_reader, meeting_writer;
   END IF;
+  IF to_regclass('meeting_app.resolution_outputs') IS NOT NULL THEN
+    REVOKE ALL ON meeting_app.resolution_outputs FROM meeting_reader, meeting_writer;
+  END IF;
 END $$;
 REVOKE ALL ON meeting_app.review_chairs, meeting_app.review_versions, meeting_app.review_submissions, meeting_app.review_audit
     FROM meeting_reader, meeting_writer;

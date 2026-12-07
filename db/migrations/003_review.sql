@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS review_audit (
 
 CREATE OR REPLACE FUNCTION get_review(mid text, pid text, aid text, actor text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = meeting_app, pg_temp AS $$
-DECLARE item jsonb;
+DECLARE item jsonb; resolved_reason text;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM review_chairs WHERE user_id = actor) THEN
         RAISE EXCEPTION 'Chair access required';
@@ -48,6 +48,23 @@ BEGIN
       LEFT JOIN review_versions v USING (meeting_id, part_id, action_id)
      WHERE a.meeting_id = mid AND a.part_id = pid AND a.action_id = aid;
     IF item IS NULL THEN RAISE EXCEPTION 'Review item not found'; END IF;
+    -- The integration migration stores the resolver's original reasons.
+    -- The standalone replay has no such table and keeps its generic reason.
+    IF to_regclass('meeting_app.resolution_outputs') IS NOT NULL THEN
+        EXECUTE $query$
+          SELECT string_agg(reason.value, '; ' ORDER BY reason.ordinality)
+          FROM meeting_app.resolution_outputs o
+          CROSS JOIN LATERAL jsonb_array_elements(o.actions) AS action(value)
+          CROSS JOIN LATERAL jsonb_array_elements_text(
+              CASE WHEN jsonb_typeof(action.value->'review_reasons') = 'array'
+                   THEN action.value->'review_reasons' ELSE '[]'::jsonb END
+          ) WITH ORDINALITY AS reason(value, ordinality)
+          WHERE o.meeting_id = $1 AND o.part_id = $2 AND action.value->>'id' = $3
+        $query$ INTO resolved_reason USING mid, pid, aid;
+        IF nullif(btrim(resolved_reason), '') IS NOT NULL THEN
+            item := jsonb_set(item, '{reason}', to_jsonb(resolved_reason));
+        END IF;
+    END IF;
     RETURN item;
 END;
 $$;

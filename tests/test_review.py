@@ -73,6 +73,18 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.submit(str(uuid.uuid4()), actor="unprivileged-test-user")
 
+    def test_chair_sees_the_stored_resolution_reasons(self):
+        if admin("SELECT to_regclass('meeting_app.resolution_outputs') IS NOT NULL;") != 't':
+            self.skipTest('requires the integration storage migration')
+        reasons = ['owner missing or ambiguous', 'date is ambiguous']
+        actions = [{'id': self.aid, 'review_reasons': reasons}]
+        admin("INSERT INTO meeting_app.resolution_outputs(meeting_id, part_id, actions, decisions) VALUES (:'m', :'p', :'a'::jsonb, '[]');",
+              m=self.mid, p=self.pid, a=json.dumps(actions))
+        try:
+            self.assertEqual(self.details()['reason'], '; '.join(reasons))
+        finally:
+            admin("DELETE FROM meeting_app.resolution_outputs WHERE meeting_id=:'m' AND part_id=:'p';", m=self.mid, p=self.pid)
+
     def test_repeat_is_idempotent_stale_is_rejected_and_audited(self):
         submission = str(uuid.uuid4())
         first = self.submit(submission, due="")
@@ -92,6 +104,9 @@ class ReviewTests(unittest.TestCase):
         for table in ("review_chairs", "review_submissions", "review_audit"):
             with self.subTest(table=table), self.assertRaises(subprocess.CalledProcessError):
                 sql(f"SELECT * FROM meeting_app.{table} LIMIT 1;")
+        if admin("SELECT to_regclass('meeting_app.resolution_outputs') IS NOT NULL;") == 't':
+            with self.assertRaises(subprocess.CalledProcessError):
+                sql("SELECT * FROM meeting_app.resolution_outputs LIMIT 1;")
 
     def test_reject_invalid_owner_and_dismiss(self):
         with self.assertRaises(subprocess.CalledProcessError):
@@ -126,12 +141,15 @@ console.log(JSON.stringify(fn({first: () => ({json: {item: arg.item}})})[0].json
 """
         item = self.details()
         item["quote"] = '<script>alert("x")</script>'
+        item["reason"] = '<img src=x onerror=alert(1)>'
         result = subprocess.run(["node", "-e", script], input=json.dumps({"path": str(source), "item": item}),
                                 capture_output=True, text=True, check=True)
         form = json.loads(result.stdout)
         html = next(field["html"] for field in form["fields"] if field["fieldType"] == "html")
         self.assertNotIn("<script>", html)
         self.assertIn("&lt;script&gt;", html)
+        self.assertNotIn("<img", html)
+        self.assertIn("&lt;img", html)
         self.assertIn("ihor", form["owner_by_label"].values())
 
     def test_explicit_chair_provisioning_is_idempotent(self):
