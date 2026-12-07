@@ -1,5 +1,7 @@
 """Exercise the database handoff and existing workers with synthetic providers."""
 import json
+import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -178,6 +180,37 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(intake['parameters']['url'], 'http://intake:8080/recording')
         pipeline = next(node for node in nodes if node['name'] == 'Process transcript')
         self.assertEqual(pipeline['parameters']['workflowId'], 'PostMeetingPipeline')
+
+    def test_intake_result_is_accepted_by_transcript_store(self):
+        # The intake branch supplies this module when the stages are integrated.
+        # A synthetic recording must produce evidence accepted unchanged by the
+        # real transcript store; an identical retry must remain idempotent.
+        path = Path(os.environ.get('POST_MEETING_INTAKE_MODULE', ROOT / 'scripts/intake.py'))
+        if not path.exists():
+            self.skipTest('requires the recording-intake branch')
+        spec = importlib.util.spec_from_file_location('integration_intake', path)
+        intake = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(intake)
+        metadata = {'started_at': '2026-11-23T10:00:00+02:00',
+                    'timezone': 'Europe/Kyiv', 'roster': {'olena': 'Олена'}}
+        tracks = [{'speaker': 'olena', 'content': ('synthetic audio ' + uuid.uuid4().hex).encode()}]
+        response = {'segments': [{'start': 1.0, 'end': 2.0,
+                                  'no_speech_prob': 0.01, 'text': 'Підготую звіт.'}]}
+        result = intake.process_recording(metadata, tracks, lambda upload: {},
+                                          lambda content: content, lambda content: response,
+                                          lambda identity, reason: self.fail(reason), 1000, 0.6)
+        self.mid, self.pid = result['meeting_id'], result['part_id']
+        try:
+            stored = json.loads(sql("SELECT meeting_app.store_transcript(:'payload'::jsonb);",
+                                    payload=json.dumps(result, ensure_ascii=False)))
+            self.assertFalse(stored['duplicate'])
+            self.assertEqual(sql("SELECT original_text FROM meeting_app.cues WHERE meeting_id=:'m' AND part_id=:'p';",
+                                 m=self.mid, p=self.pid), 'Підготую звіт.')
+            duplicate = json.loads(sql("SELECT meeting_app.store_transcript(:'payload'::jsonb);",
+                                       payload=json.dumps(result, ensure_ascii=False)))
+            self.assertTrue(duplicate['duplicate'])
+        finally:
+            admin("DELETE FROM meeting_app.cues WHERE meeting_id=:'m' AND part_id=:'p'; DELETE FROM meeting_app.transcript_parts WHERE meeting_id=:'m' AND part_id=:'p'; DELETE FROM meeting_app.meetings WHERE meeting_id=:'m';", m=self.mid, p=self.pid)
 
 
 if __name__ == '__main__':
