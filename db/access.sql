@@ -20,6 +20,7 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+GRANT EXECUTE ON FUNCTION meeting_app.sync_delivery(text, text, text, jsonb) TO meeting_writer;
 REVOKE ALL ON FUNCTION meeting_app.replay_fixture(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION meeting_app.replay_fixture(jsonb) TO meeting_writer;
 -- Linear delivery queue (004): the writer changes delivery state only through

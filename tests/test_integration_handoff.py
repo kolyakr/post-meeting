@@ -1,0 +1,97 @@
+"""Exercise the database handoff and existing workers with synthetic providers."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from fixture import reference_payload
+from replay import replay, query
+import linear_worker
+import slack_worker
+from test_linear_recovery import FakeLinear
+from test_slack_recovery import FakeSlack
+from test_telemetry import admin
+
+
+def sql(statement, **variables):
+    options = []
+    for key, value in variables.items():
+        options += ['-v', f'{key}={value}']
+    return query(statement, *options)
+
+
+class HandoffTests(unittest.TestCase):
+    def setUp(self):
+        self.payload = reference_payload()
+        self.payload['meeting_id'] = 'handoff-test-' + uuid.uuid4().hex
+        self.mid = self.payload['meeting_id']
+        self.pid = self.payload['part_id']
+        self.linear, self.slack = FakeLinear(), FakeSlack()
+
+    def tearDown(self):
+        admin("DELETE FROM meeting_app.linear_delivery_attempts WHERE issue_uuid IN (SELECT issue_uuid FROM meeting_app.linear_deliveries WHERE meeting_id=:'m'); DELETE FROM meeting_app.slack_recap_attempts WHERE meeting_id=:'m'; DELETE FROM meeting_app.linear_deliveries WHERE meeting_id=:'m'; DELETE FROM meeting_app.slack_recaps WHERE meeting_id=:'m'; DELETE FROM meeting_app.decisions WHERE meeting_id=:'m'; DELETE FROM meeting_app.actions WHERE meeting_id=:'m'; DELETE FROM meeting_app.cues WHERE meeting_id=:'m'; DELETE FROM meeting_app.transcript_parts WHERE meeting_id=:'m'; DELETE FROM meeting_app.meetings WHERE meeting_id=:'m';", m=self.mid)
+
+    def sync(self, mapping=None):
+        return json.loads(sql("SELECT meeting_app.sync_delivery(:'m', :'team', :'channel', :'mapping'::jsonb);", m=self.mid, team='synthetic-team', channel='synthetic-channel', mapping=json.dumps(mapping if mapping is not None else {'olena':'linear-olena', 'ihor':'linear-ihor'})))
+
+    def test_approved_items_and_review_update_one_recap(self):
+        replay(self.payload)
+        self.sync()
+        self.assertEqual(linear_worker.run_once(self.linear, 'test', self.mid)['status'], 'delivered')
+        self.sync()
+        first = slack_worker.run_once(self.slack, 'test', self.mid)['ts']
+        self.assertIn('Pending review: 1', self.slack.text(first))
+        self.assertIn('TST-1', self.slack.text(first))
+        admin("UPDATE meeting_app.actions SET status='approved', owner_id='ihor' WHERE meeting_id=:'m' AND action_id='reconcile-balances';", m=self.mid)
+        self.sync()
+        self.assertEqual(linear_worker.run_once(self.linear, 'test', self.mid)['status'], 'delivered')
+        self.sync()
+        self.assertEqual(slack_worker.run_once(self.slack, 'test', self.mid)['ts'], first)
+        text = self.slack.text(first)
+        self.assertIn('TST-1', text)
+        self.assertIn('TST-2', text)
+        self.assertIn('Pending review: 0', text)
+        self.sync()
+        self.assertIsNone(linear_worker.run_once(self.linear, 'test', self.mid))
+        self.assertIsNone(slack_worker.run_once(self.slack, 'test', self.mid))
+        self.assertEqual(len(self.slack.posts), 1)
+
+    def test_decision_only_creates_recap_without_linear_issue(self):
+        self.payload['actions'] = []
+        replay(self.payload)
+        self.sync({})
+        self.assertIsNone(linear_worker.run_once(self.linear, 'test', self.mid))
+        result = slack_worker.run_once(self.slack, 'test', self.mid)
+        self.assertIn('Звітуємо щотижня.', self.slack.text(result['ts']))
+        self.assertEqual(len(self.slack.posts), 1)
+
+    def test_missing_mapping_rolls_back_delivery_and_recap(self):
+        replay(self.payload)
+        admin("UPDATE meeting_app.actions SET status='approved', owner_id='ihor' WHERE meeting_id=:'m' AND action_id='reconcile-balances';", m=self.mid)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.sync({'olena': 'linear-olena'})
+        self.assertEqual(sql("SELECT count(*) FROM meeting_app.linear_deliveries WHERE meeting_id=:'m';", m=self.mid), '0')
+        self.assertEqual(sql("SELECT count(*) FROM meeting_app.slack_recaps WHERE meeting_id=:'m';", m=self.mid), '0')
+
+    def test_empty_source_evidence_blocks_all_delivery(self):
+        replay(self.payload)
+        admin("UPDATE meeting_app.cues SET original_text='' WHERE meeting_id=:'m' AND cue_id='1';", m=self.mid)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.sync()
+        self.assertEqual(sql("SELECT count(*) FROM meeting_app.linear_deliveries WHERE meeting_id=:'m';", m=self.mid), '0')
+        self.assertEqual(sql("SELECT count(*) FROM meeting_app.slack_recaps WHERE meeting_id=:'m';", m=self.mid), '0')
+
+    def test_handoff_workflow_exports_a_parameterized_subworkflow(self):
+        subprocess.run([sys.executable, str(ROOT / 'n8n/build_integration.py'), '--check'], check=True)
+        workflow = json.loads((ROOT / 'n8n/workflows/delivery-handoff.json').read_text())
+        self.assertTrue(any(n['type'] == 'n8n-nodes-base.executeWorkflowTrigger' for n in workflow['nodes']))
+        database = next(n for n in workflow['nodes'] if n['type'] == 'n8n-nodes-base.postgres')
+        self.assertIn('meeting_app.sync_delivery($1, $2, $3, $4::jsonb)', database['parameters']['query'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,62 @@
+{
+  "id": "PostMeetingDeliveryHandoff",
+  "name": "Post-meeting · Reconcile delivery",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Receive meeting",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "sync",
+      "name": "Reconcile delivery",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.sync_delivery($1, $2, $3, $4::jsonb) AS delivery",
+        "options": {
+          "queryReplacement": "={{ [$json.meeting_id, $json.team_id, $json.channel_id, JSON.stringify($json.assignable_users)] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive meeting": {
+      "main": [
+        [
+          {
+            "node": "Reconcile delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
