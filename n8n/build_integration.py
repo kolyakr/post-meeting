@@ -66,7 +66,28 @@ pipeline = {'id': 'PostMeetingPipeline', 'name': 'Post-meeting · Process normal
 for source, target in zip(pipeline_nodes, pipeline_nodes[1:]):
     pipeline['connections'][source['name']] = {'main': [[{'node': target['name'], 'type': 'main', 'index': 0}]]}
 
-outputs = {OUTPUT: workflow, ROOT / 'n8n/workflows/meeting-pipeline.json': pipeline}
+recording_nodes = [
+    {'id': 'receive', 'name': 'Receive recording', 'type': 'n8n-nodes-base.executeWorkflowTrigger',
+     'typeVersion': 1.1, 'position': [0, 0], 'parameters': {'inputSource': 'passthrough'}},
+    code('capture', 'Capture trusted configuration', [220, 0],
+         "const c = $input.first().json; if (!c.recording || !c.team_id || !c.channel_id || !c.assignable_users) throw new Error('Recording and trusted delivery configuration are required'); return [{json: c}];"),
+    {'id': 'transcribe', 'name': 'Transcribe recording', 'type': 'n8n-nodes-base.httpRequest',
+     'typeVersion': 4.2, 'position': [440, 0],
+     'parameters': {'method': 'POST', 'url': 'http://intake:8080/recording', 'sendBody': True,
+                    'contentType': 'json', 'specifyBody': 'json', 'jsonBody': '={{ JSON.stringify($json.recording) }}',
+                    'options': {'timeout': 600000}}},
+    code('prepare', 'Prepare transcript and destination', [660, 0],
+         "const c = $('Capture trusted configuration').first().json; return [{json: {transcript: $input.first().json, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"),
+    call('pipeline', 'Process transcript', [880, 0], 'PostMeetingPipeline'),
+]
+recording_pipeline = {'id': 'PostMeetingRecordingPipeline', 'name': 'Post-meeting · Process recording', 'active': False,
+                      'settings': {'executionOrder': 'v1', 'saveDataSuccessExecution': 'none', 'saveDataErrorExecution': 'none',
+                                   'saveManualExecutions': False}, 'nodes': recording_nodes, 'connections': {}}
+for source, target in zip(recording_nodes, recording_nodes[1:]):
+    recording_pipeline['connections'][source['name']] = {'main': [[{'node': target['name'], 'type': 'main', 'index': 0}]]}
+
+outputs = {OUTPUT: workflow, ROOT / 'n8n/workflows/meeting-pipeline.json': pipeline,
+           ROOT / 'n8n/workflows/recording-pipeline.json': recording_pipeline}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--check', action='store_true')
 check = parser.parse_args().check

@@ -12,3 +12,4 @@ n8n import:credentials --input="$cred"
 n8n import:workflow --input=/project/n8n/workflows/reference-replay.json
 n8n import:workflow --input=/project/n8n/workflows/delivery-handoff.json
 n8n import:workflow --input=/project/n8n/workflows/meeting-pipeline.json
+n8n import:workflow --input=/project/n8n/workflows/recording-pipeline.json

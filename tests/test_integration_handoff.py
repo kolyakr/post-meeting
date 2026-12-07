@@ -169,6 +169,16 @@ class HandoffTests(unittest.TestCase):
         self.assertLess(names.index('Resolve candidates'), names.index('Store resolution'))
         self.assertLess(names.index('Store resolution'), names.index('Reconcile delivery'))
 
+    def test_recording_pipeline_calls_intake_before_transcript_pipeline(self):
+        workflow = json.loads((ROOT / 'n8n/workflows/recording-pipeline.json').read_text())
+        nodes = workflow['nodes']
+        names = [node['name'] for node in nodes]
+        self.assertLess(names.index('Transcribe recording'), names.index('Process transcript'))
+        intake = next(node for node in nodes if node['name'] == 'Transcribe recording')
+        self.assertEqual(intake['parameters']['url'], 'http://intake:8080/recording')
+        pipeline = next(node for node in nodes if node['name'] == 'Process transcript')
+        self.assertEqual(pipeline['parameters']['workflowId'], 'PostMeetingPipeline')
+
 
 if __name__ == '__main__':
     unittest.main()

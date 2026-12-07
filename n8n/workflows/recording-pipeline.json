@@ -1,0 +1,136 @@
+{
+  "id": "PostMeetingRecordingPipeline",
+  "name": "Post-meeting · Process recording",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "nodes": [
+    {
+      "id": "receive",
+      "name": "Receive recording",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "capture",
+      "name": "Capture trusted configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $input.first().json; if (!c.recording || !c.team_id || !c.channel_id || !c.assignable_users) throw new Error('Recording and trusted delivery configuration are required'); return [{json: c}];"
+      }
+    },
+    {
+      "id": "transcribe",
+      "name": "Transcribe recording",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://intake:8080/recording",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.recording) }}",
+        "options": {
+          "timeout": 600000
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "name": "Prepare transcript and destination",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Capture trusted configuration').first().json; return [{json: {transcript: $input.first().json, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"
+      }
+    },
+    {
+      "id": "pipeline",
+      "name": "Process transcript",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": "PostMeetingPipeline",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive recording": {
+      "main": [
+        [
+          {
+            "node": "Capture trusted configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture trusted configuration": {
+      "main": [
+        [
+          {
+            "node": "Transcribe recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe recording": {
+      "main": [
+        [
+          {
+            "node": "Prepare transcript and destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare transcript and destination": {
+      "main": [
+        [
+          {
+            "node": "Process transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
