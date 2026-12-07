@@ -14,13 +14,15 @@ GRANT INSERT ON ALL TABLES IN SCHEMA meeting_app TO meeting_writer;
 DO $$
 DECLARE table_name text;
 BEGIN
-  FOREACH table_name IN ARRAY ARRAY['intake_uploads', 'review_chairs', 'review_versions', 'review_submissions', 'review_audit'] LOOP
+  FOREACH table_name IN ARRAY ARRAY['intake_uploads', 'review_chairs', 'review_versions', 'review_submissions', 'review_audit', 'resolution_outputs'] LOOP
     IF to_regclass(format('meeting_app.%I', table_name)) IS NOT NULL THEN
       EXECUTE format('REVOKE ALL ON meeting_app.%I FROM meeting_reader, meeting_writer', table_name);
     END IF;
   END LOOP;
 END $$;
 GRANT EXECUTE ON FUNCTION meeting_app.sync_delivery(text, text, text, jsonb) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.store_resolution(text, text, jsonb, jsonb) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.store_transcript(jsonb) TO meeting_writer;
 REVOKE ALL ON FUNCTION meeting_app.replay_fixture(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION meeting_app.replay_fixture(jsonb) TO meeting_writer;
 -- Linear delivery queue (004): the writer changes delivery state only through

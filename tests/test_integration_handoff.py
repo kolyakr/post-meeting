@@ -92,6 +92,14 @@ class HandoffTests(unittest.TestCase):
         database = next(n for n in workflow['nodes'] if n['type'] == 'n8n-nodes-base.postgres')
         self.assertIn('meeting_app.sync_delivery($1, $2, $3, $4::jsonb)', database['parameters']['query'])
 
+    def test_pipeline_calls_extraction_and_resolution_before_delivery(self):
+        workflow = json.loads((ROOT / 'n8n/workflows/meeting-pipeline.json').read_text())
+        names = [node['name'] for node in workflow['nodes']]
+        self.assertLess(names.index('Store transcript'), names.index('Extract commitments'))
+        self.assertLess(names.index('Extract commitments'), names.index('Resolve candidates'))
+        self.assertLess(names.index('Resolve candidates'), names.index('Store resolution'))
+        self.assertLess(names.index('Store resolution'), names.index('Reconcile delivery'))
+
 
 if __name__ == '__main__':
     unittest.main()

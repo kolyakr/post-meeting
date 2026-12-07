@@ -19,11 +19,61 @@ workflow = {'id': 'PostMeetingDeliveryHandoff', 'name': 'Post-meeting · Reconci
             'settings': {'executionOrder': 'v1', 'saveDataSuccessExecution': 'none', 'saveDataErrorExecution': 'none',
                          'saveManualExecutions': False}, 'nodes': nodes,
             'connections': {'Receive meeting': {'main': [[{'node': 'Reconcile delivery', 'type': 'main', 'index': 0}]]}}}
-serialized = json.dumps(workflow, ensure_ascii=False, indent=2) + '\n'
+def pg(node_id, name, position, query, replacement):
+    return {'id': node_id, 'name': name, 'type': 'n8n-nodes-base.postgres', 'typeVersion': 2.6,
+            'position': position, 'credentials': {'postgres': {'id': 'PostMeetingDb', 'name': 'Post-meeting database'}},
+            'parameters': {'operation': 'executeQuery', 'query': query,
+                           'options': {'queryReplacement': replacement}}}
+
+
+def code(node_id, name, position, source):
+    return {'id': node_id, 'name': name, 'type': 'n8n-nodes-base.code', 'typeVersion': 2,
+            'position': position, 'parameters': {'jsCode': source}}
+
+
+def call(node_id, name, position, workflow_id):
+    return {'id': node_id, 'name': name, 'type': 'n8n-nodes-base.executeWorkflow', 'typeVersion': 1,
+            'position': position, 'parameters': {'source': 'database', 'workflowId': workflow_id,
+                                                 'options': {'waitForSubWorkflow': True}}}
+
+
+pipeline_nodes = [
+    {'id': 'receive', 'name': 'Receive normalized transcript', 'type': 'n8n-nodes-base.executeWorkflowTrigger',
+     'typeVersion': 1.1, 'position': [0, 0], 'parameters': {'inputSource': 'passthrough'}},
+    code('capture', 'Capture configuration', [220, 0],
+         "const input = $input.first().json; if (!input.transcript || !input.team_id || !input.channel_id || !input.assignable_users) throw new Error('Missing trusted integration configuration'); return [{json: {...input, processing_started_at: new Date().toISOString()}}];"),
+    pg('transcript', 'Store transcript', [440, 0], 'SELECT meeting_app.store_transcript($1::jsonb) AS transcript',
+       '={{ [JSON.stringify($json.transcript)] }}'),
+    code('extract_input', 'Prepare extraction input', [660, 0],
+         "const t = $('Capture configuration').first().json.transcript; return [{json: {meeting_id: t.meeting_id, part_id: t.part_id}}];"),
+    call('extract', 'Extract commitments', [880, 0], 'PostMeetingExtraction'),
+    code('resolution_input', 'Prepare resolution input', [1100, 0],
+         "return [{json: {...$input.first().json, assignable_users: $('Capture configuration').first().json.assignable_users}}];"),
+    call('resolve', 'Resolve candidates', [1320, 0], 'PostMeetingResolution'),
+    pg('save', 'Store resolution', [1540, 0],
+       'SELECT meeting_app.store_resolution($1, $2, $3::jsonb, $4::jsonb) AS stored',
+       '={{ [$json.meeting.meeting_id, $json.meeting.part_id, JSON.stringify($json.actions), JSON.stringify($json.meeting.decisions)] }}'),
+    code('delivery_input', 'Prepare delivery input', [1760, 0],
+         "const c = $('Capture configuration').first().json; return [{json: {meeting_id: c.transcript.meeting_id, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"),
+    call('delivery', 'Reconcile delivery', [1980, 0], 'PostMeetingDeliveryHandoff'),
+    pg('telemetry', 'Record processing time', [2200, 0],
+       'WITH recorded AS (INSERT INTO meeting_app.processing_runs(meeting_id, part_id, started_at, completed_at) VALUES ($1, $2, $3::timestamptz, clock_timestamp()) RETURNING run_id) SELECT $4::jsonb AS delivery, run_id FROM recorded',
+       "={{ [$('Capture configuration').first().json.transcript.meeting_id, $('Capture configuration').first().json.transcript.part_id, $('Capture configuration').first().json.processing_started_at, JSON.stringify($json.delivery)] }}"),
+]
+pipeline = {'id': 'PostMeetingPipeline', 'name': 'Post-meeting · Process normalized transcript', 'active': False,
+            'settings': {'executionOrder': 'v1', 'saveDataSuccessExecution': 'none', 'saveDataErrorExecution': 'none',
+                         'saveManualExecutions': False}, 'nodes': pipeline_nodes, 'connections': {}}
+for source, target in zip(pipeline_nodes, pipeline_nodes[1:]):
+    pipeline['connections'][source['name']] = {'main': [[{'node': target['name'], 'type': 'main', 'index': 0}]]}
+
+outputs = {OUTPUT: workflow, ROOT / 'n8n/workflows/meeting-pipeline.json': pipeline}
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--check', action='store_true')
-if parser.parse_args().check:
-    if not OUTPUT.exists() or OUTPUT.read_text(encoding='utf-8') != serialized:
-        sys.exit('Delivery handoff workflow export is stale. Run make workflow.')
-else:
-    OUTPUT.write_text(serialized, encoding='utf-8')
+check = parser.parse_args().check
+for path, item in outputs.items():
+    serialized = json.dumps(item, ensure_ascii=False, indent=2) + '\n'
+    if check:
+        if not path.exists() or path.read_text(encoding='utf-8') != serialized:
+            sys.exit(f'{path.name} is stale. Run make workflow.')
+    else:
+        path.write_text(serialized, encoding='utf-8')
