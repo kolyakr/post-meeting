@@ -141,7 +141,7 @@ FROM meetings m;
 -- recap contains confirmed links rather than reservations or provider guesses.
 CREATE OR REPLACE FUNCTION sync_delivery(mid text, team text, channel text, users jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = meeting_app, pg_temp AS $$
-DECLARE item record; links jsonb; pending integer; revision integer;
+DECLARE item record; links jsonb; pending integer; awaiting integer; revision integer;
 BEGIN
     IF nullif(btrim(team), '') IS NULL OR nullif(btrim(channel), '') IS NULL
        OR jsonb_typeof(users) IS DISTINCT FROM 'object' THEN
@@ -165,12 +165,17 @@ BEGIN
                                     team, users->>item.owner_id);
     END LOOP;
     SELECT count(*) INTO pending FROM actions WHERE meeting_id = mid AND status = 'needs_review';
+    SELECT count(*) INTO awaiting FROM actions a LEFT JOIN linear_deliveries d USING (meeting_id, part_id, action_id)
+     WHERE a.meeting_id = mid AND a.status = 'approved' AND d.status IS DISTINCT FROM 'delivered';
     SELECT coalesce(jsonb_agg(jsonb_build_object('action_id', a.action_id, 'identifier', d.issue_identifier,
                'url', d.issue_url, 'due_on', a.due_on) ORDER BY a.part_id, a.action_id), '[]'::jsonb)
       INTO links FROM linear_deliveries d JOIN actions a USING (meeting_id, part_id, action_id)
      WHERE d.meeting_id = mid AND d.status = 'delivered' AND a.status = 'approved';
-    revision := request_slack_recap(mid, channel, links, pending);
-    RETURN jsonb_build_object('meeting_id', mid, 'links', links, 'pending_reviews', pending, 'recap_revision', revision);
+    IF awaiting = 0 THEN
+        revision := request_slack_recap(mid, channel, links, pending);
+    END IF;
+    RETURN jsonb_build_object('meeting_id', mid, 'links', links, 'pending_reviews', pending,
+                              'awaiting_delivery', awaiting, 'recap_revision', revision);
 END;
 $$;
 REVOKE ALL ON FUNCTION sync_delivery(text, text, text, jsonb) FROM PUBLIC;

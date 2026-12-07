@@ -12,6 +12,7 @@ from fixture import reference_payload
 from replay import replay, query
 import linear_worker
 import slack_worker
+import delivery_cycle
 from test_linear_recovery import FakeLinear
 from test_slack_recovery import FakeSlack
 from test_telemetry import admin
@@ -63,11 +64,56 @@ class HandoffTests(unittest.TestCase):
     def test_decision_only_creates_recap_without_linear_issue(self):
         self.payload['actions'] = []
         replay(self.payload)
-        self.sync({})
-        self.assertIsNone(linear_worker.run_once(self.linear, 'test', self.mid))
-        result = slack_worker.run_once(self.slack, 'test', self.mid)
-        self.assertIn('Звітуємо щотижня.', self.slack.text(result['ts']))
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel', 'assignable_users': {}}
+        result = delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
+        self.assertEqual(result['linear'], [])
+        self.assertIn('Звітуємо щотижня.', self.slack.text(result['slack']['ts']))
         self.assertEqual(len(self.slack.posts), 1)
+
+    def test_delivery_cycle_refreshes_same_recap_after_review(self):
+        replay(self.payload)
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel',
+                  'assignable_users': {'olena': 'linear-olena', 'ihor': 'linear-ihor'}}
+        delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
+        first = next(iter(self.slack.messages))
+        self.assertIn('TST-1', self.slack.text(first))
+        self.assertIn('Pending review: 1', self.slack.text(first))
+        admin("UPDATE meeting_app.actions SET status='approved', owner_id='ihor' WHERE meeting_id=:'m' AND action_id='reconcile-balances';", m=self.mid)
+        delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
+        self.assertEqual(len(self.slack.posts), 1)
+        self.assertIn('TST-2', self.slack.text(first))
+        self.assertIn('Pending review: 0', self.slack.text(first))
+
+    def test_delivery_cycle_leaves_uncertain_result_for_a_later_cycle(self):
+        replay(self.payload)
+        linear = FakeLinear(create=['lost'])
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel',
+                  'assignable_users': {'olena': 'linear-olena'}}
+        result = delivery_cycle.run_cycle(self.mid, config, linear, self.slack, worker_id='test')
+        self.assertEqual(result['linear'][-1]['status'], 'uncertain')
+        self.assertEqual(len(linear.create_calls), 1)
+        self.assertEqual(len(linear.find_calls), 0)
+        self.assertIsNone(result['slack'])
+        self.assertEqual(len(self.slack.posts), 0)
+        delivery_cycle.run_cycle(self.mid, config, linear, self.slack, worker_id='test')
+        self.assertEqual(len(linear.create_calls), 1)
+        self.assertEqual(len(linear.find_calls), 1)
+        self.assertEqual(len(self.slack.posts), 1)
+
+    def test_bounded_batch_defers_recap_until_all_issues_are_delivered(self):
+        replay(self.payload)
+        admin("UPDATE meeting_app.actions SET status='approved', owner_id='ihor' WHERE meeting_id=:'m' AND action_id='reconcile-balances';", m=self.mid)
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel',
+                  'assignable_users': {'olena': 'linear-olena', 'ihor': 'linear-ihor'}}
+        first = delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test', max_actions=1)
+        self.assertEqual(first['recap']['awaiting_delivery'], 1)
+        self.assertIsNone(first['slack'])
+        self.assertEqual(len(self.slack.posts), 0)
+        delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test', max_actions=1)
+        self.assertEqual(len(self.slack.posts), 1)
+        text = next(iter(self.slack.messages.values()))['text']
+        self.assertIn('TST-1', text)
+        self.assertIn('TST-2', text)
 
     def test_missing_mapping_rolls_back_delivery_and_recap(self):
         replay(self.payload)
