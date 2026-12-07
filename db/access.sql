@@ -10,6 +10,16 @@ ALTER ROLE meeting_reader PASSWORD :'reader_password';
 GRANT USAGE ON SCHEMA meeting_app TO meeting_writer, meeting_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA meeting_app TO meeting_reader, meeting_writer;
 GRANT INSERT ON ALL TABLES IN SCHEMA meeting_app TO meeting_writer;
+-- Other issue branches may already have created private tables in this volume.
+DO $$
+DECLARE table_name text;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY['intake_uploads', 'review_chairs', 'review_versions', 'review_submissions', 'review_audit'] LOOP
+    IF to_regclass(format('meeting_app.%I', table_name)) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON meeting_app.%I FROM meeting_reader, meeting_writer', table_name);
+    END IF;
+  END LOOP;
+END $$;
 REVOKE ALL ON FUNCTION meeting_app.replay_fixture(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION meeting_app.replay_fixture(jsonb) TO meeting_writer;
 -- Linear delivery queue (004): the writer changes delivery state only through
