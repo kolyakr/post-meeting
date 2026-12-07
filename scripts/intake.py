@@ -40,6 +40,7 @@ def groq_transcriber(api_key, timeout=120):
         parts.append(f"--{boundary}--\r\n".encode())
         request = urllib.request.Request("https://api.groq.com/openai/v1/audio/transcriptions",
             data=b"".join(parts), headers={"Authorization": "Bearer " + api_key,
+                                           "User-Agent": "post-meeting/1.0",
                                            "Content-Type": "multipart/form-data; boundary=" + boundary})
         with urllib.request.urlopen(request, timeout=timeout) as response:
             try:
