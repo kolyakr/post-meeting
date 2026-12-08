@@ -9,4 +9,5 @@ const data = {host: "postgres", port: 5432, database: "meetings",
 process.stdout.write(JSON.stringify([{id: "PostMeetingDb", name: "Post-meeting database", type: "postgres", data}]));
 ' > "$cred"
 n8n import:credentials --input="$cred"
+sh /project/n8n/import_extraction.sh
 n8n import:workflow --input=/project/n8n/workflows/reference-replay.json
