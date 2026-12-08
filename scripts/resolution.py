@@ -102,6 +102,9 @@ def resolve_actions(meeting, actions, assignable_users):
             matches = _matches(name, roster)
             if len(matches) == 1:
                 owner = matches[0]
+        if (wording is None and previous_result and previous_result['status'] == 'approved'
+                and previous not in superseded and chronological and correction_evidence):
+            owner = previous_result['owner_id']
         inherited_owner = bool(previous_result and previous_result["status"] == "approved" and owner is not None
                                and previous_result["owner_id"] == owner and previous not in superseded
                                and chronological and correction_evidence)

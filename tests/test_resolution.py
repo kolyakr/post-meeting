@@ -74,6 +74,16 @@ class ResolutionTests(unittest.TestCase):
         self.assertEqual(result[0]["status"], "approved")
         self.assertIn("1", result[0]["evidence_cue_ids"])
 
+    def test_correction_can_inherit_owner_from_verified_earlier_cue(self):
+        self.meeting['cues'].append({'id': '2', 'speaker': 'Олена', 'text': 'Ні, у п’ятницю.', 'start_ms': 30})
+        correction = dict(self.action, id='b', cue_id='2', owner_wording=None,
+                          deadline_wording='п’ятницю', supersedes='a')
+        result = self.resolve([self.action, correction])
+        self.assertEqual(len(result), 1)
+        self.assertEqual((result[0]['status'], result[0]['owner_id'], result[0]['due_on']),
+                         ('approved', 'olena', '2026-11-27'))
+        self.assertEqual(result[0]['evidence_cue_ids'], ['1', '2'])
+
     def test_unsubstantiated_correction_cannot_suppress_a_commitment(self):
         for speaker, text in (("Олена", "Я зроблю у п’ятницю."),
                               ("Ігор", "Ні, у п’ятницю.")):
