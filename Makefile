@@ -7,7 +7,7 @@ setup:
 
 up: setup
 	orbctl start
-	$(compose) up -d --wait
+	$(compose) up -d --wait --build
 	$(MAKE) migrate
 	$(MAKE) import
 
