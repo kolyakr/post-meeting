@@ -5,6 +5,15 @@ compose = docker --context orbstack compose
 setup:
 	python3 scripts/setup.py
 
+.PHONY: resolution-workflow check-resolution-workflow
+workflow: resolution-workflow
+resolution-workflow:
+	python3 n8n/build_resolution.py
+
+check: check-resolution-workflow
+check-resolution-workflow:
+	python3 n8n/build_resolution.py --check
+
 up: setup
 	orbctl start
 	$(compose) up -d --wait
