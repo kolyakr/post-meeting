@@ -1,0 +1,23 @@
+{
+  "rate_limit": {
+    "statusCode": 429,
+    "headers": {"retry-after": "2"},
+    "body": "{\"error\":{\"message\":\"Synthetic rate limit\"}}"
+  },
+  "invalid_json": {
+    "statusCode": 200,
+    "body": "not JSON"
+  },
+  "unknown_cue": {
+    "statusCode": 200,
+    "body": {"choices": [{"message": {"content": "{\"actions\":[{\"id\":\"invalid\",\"description\":\"Надіслати акти\",\"cue_id\":\"999\",\"owner_wording\":\"Я\",\"deadline_wording\":null}],\"decisions\":[]}"}}]}
+  },
+  "valid": {
+    "statusCode": 200,
+    "body": {"choices": [{"message": {"content": "{\"actions\":[{\"id\":\"send-acts\",\"description\":\"Надіслати перелік відсутніх актів\",\"cue_id\":\"1\",\"owner_wording\":\"Я\",\"deadline_wording\":null}],\"decisions\":[]}"}}]}
+  },
+  "unavailable": {
+    "statusCode": 503,
+    "body": "{\"error\":{\"message\":\"Synthetic provider failure\"}}"
+  }
+}

@@ -32,6 +32,11 @@ REVOKE ALL ON meeting_app.integration_meetings FROM meeting_reader, meeting_writ
 GRANT EXECUTE ON FUNCTION meeting_app.integration_config() TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.active_delivery_meetings(text, text) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.delivery_evidence(uuid) TO meeting_writer;
+REVOKE ALL ON meeting_app.extraction_outcomes FROM meeting_reader, meeting_writer;
+GRANT SELECT (meeting_id, part_id, status, attempts, error_code, updated_at)
+    ON meeting_app.extraction_outcomes TO meeting_reader;
+GRANT EXECUTE ON FUNCTION meeting_app.saved_extraction(text, text),
+    meeting_app.record_extraction_outcome(text, text, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.sync_delivery(text, text, text, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.store_resolution(text, text, jsonb, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.store_transcript(jsonb) TO meeting_writer;
