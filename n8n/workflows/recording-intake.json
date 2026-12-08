@@ -1,0 +1,128 @@
+{
+  "id": "PostMeetingIntake",
+  "name": "Post-meeting · Recording intake",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "nodes": [
+    {
+      "id": "form",
+      "name": "Upload recording",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "post-meeting-recording-intake",
+      "parameters": {
+        "authentication": "n8nUserAuth",
+        "formTitle": "Post-meeting recording intake",
+        "formDescription": "Upload one track per speaker and supply a roster and explicit file mapping.",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "started_at",
+              "fieldLabel": "started_at",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "2026-11-23T10:00:00+02:00"
+            },
+            {
+              "fieldName": "timezone",
+              "fieldLabel": "timezone",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "Europe/Kyiv"
+            },
+            {
+              "fieldName": "roster",
+              "fieldLabel": "roster",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "{\"olena\":\"Олена\",\"ihor\":\"Ігор\"}"
+            },
+            {
+              "fieldName": "mapping",
+              "fieldLabel": "mapping",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "{\"track1.flac\":\"olena\",\"track2.flac\":\"unknown\"}"
+            },
+            {
+              "fieldName": "tracks",
+              "fieldLabel": "tracks",
+              "fieldType": "file",
+              "multipleFiles": true,
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "prepare",
+      "name": "Prepare tracks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst item = $input.first();\nconst roster = JSON.parse(item.json.roster);\nconst mapping = JSON.parse(item.json.mapping);\nconst tracks = [];\nconst seen = new Set();\nfor (const [key, file] of Object.entries(item.binary || {})) {\n  const name = file.fileName;\n  if (!name || seen.has(name) || !Object.prototype.hasOwnProperty.call(mapping, name)) {\n    throw new Error('Each uploaded file must have a unique name and an explicit speaker mapping');\n  }\n  seen.add(name);\n  const data = await this.helpers.getBinaryDataBuffer(0, key);\n  tracks.push({speaker: mapping[name], data: data.toString('base64')});\n}\nif (!tracks.length || Object.keys(mapping).length !== tracks.length) {\n  throw new Error('The mapping must match the uploaded files');\n}\nreturn [{json: {metadata: {started_at: item.json.started_at, timezone: item.json.timezone, roster}, tracks}}];\n"
+      }
+    },
+    {
+      "id": "process",
+      "name": "Process recording",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://intake:8080/recording",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 600000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Upload recording": {
+      "main": [
+        [
+          {
+            "node": "Prepare tracks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare tracks": {
+      "main": [
+        [
+          {
+            "node": "Process recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

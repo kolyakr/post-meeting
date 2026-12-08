@@ -14,6 +14,19 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  intake:
+    build:
+      context: .
+      dockerfile: n8n/intake.Dockerfile
+    environment:
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:?run make setup}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      NO_SPEECH_THRESHOLD: ${NO_SPEECH_THRESHOLD:-0.6}
+      GROQ_UPLOAD_LIMIT_BYTES: ${GROQ_UPLOAD_LIMIT_BYTES:-25000000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   postgres:
     image: postgres:17
     environment:
@@ -42,6 +55,7 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run make setup}
       WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:?run make setup}
       LINEAR_API_KEY: ${LINEAR_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
     volumes:
       - n8n_data:/home/node/.n8n
@@ -69,6 +83,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  resolution:
+    image: python:3.12-slim
+    user: "65534:65534"
+    working_dir: /app
+    command: ["python", "resolution_service.py"]
+    volumes:
+      - ./scripts:/app:ro
 
 volumes:
   pg_data:

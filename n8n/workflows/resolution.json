@@ -1,0 +1,84 @@
+{
+  "id": "PostMeetingResolution",
+  "name": "Post-meeting · Resolve owners and dates",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Receive candidates",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "prepare",
+      "name": "Prepare candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst {actions, assignable_users, ...meeting} = $input.first().json;\nif (!Array.isArray(actions) || !assignable_users || typeof assignable_users !== 'object' || Array.isArray(assignable_users)) {\n  throw new Error('Actions and destination-user mapping are required');\n}\nreturn [{json: {meeting, actions, assignable_users}}];\n"
+      }
+    },
+    {
+      "id": "resolve",
+      "name": "Resolve owners and dates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://resolution:8080/resolve",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive candidates": {
+      "main": [
+        [
+          {
+            "node": "Prepare candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare candidates": {
+      "main": [
+        [
+          {
+            "node": "Resolve owners and dates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
