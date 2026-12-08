@@ -28,6 +28,7 @@ services:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run make setup}
       WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:?run make setup}
       LINEAR_API_KEY: ${LINEAR_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
     volumes:
       - n8n_data:/home/node/.n8n

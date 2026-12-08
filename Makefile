@@ -41,3 +41,15 @@ check:
 
 down:
 	$(compose) down
+
+.PHONY: import-extraction extraction-workflow check-extraction-workflow
+import-extraction:
+	$(compose) exec -T n8n sh /project/n8n/import_extraction.sh
+
+workflow: extraction-workflow
+extraction-workflow:
+	python3 n8n/build_extraction.py
+
+check: check-extraction-workflow
+check-extraction-workflow:
+	python3 n8n/build_extraction.py --check
