@@ -39,7 +39,7 @@ class HandoffTests(unittest.TestCase):
         self.linear, self.slack = FakeLinear(), FakeSlack()
 
     def tearDown(self):
-        admin("DELETE FROM meeting_app.linear_delivery_attempts WHERE issue_uuid IN (SELECT issue_uuid FROM meeting_app.linear_deliveries WHERE meeting_id=:'m'); DELETE FROM meeting_app.slack_recap_attempts WHERE meeting_id=:'m'; DELETE FROM meeting_app.linear_deliveries WHERE meeting_id=:'m'; DELETE FROM meeting_app.slack_recaps WHERE meeting_id=:'m'; DELETE FROM meeting_app.decisions WHERE meeting_id=:'m'; DELETE FROM meeting_app.actions WHERE meeting_id=:'m'; DELETE FROM meeting_app.cues WHERE meeting_id=:'m'; DELETE FROM meeting_app.transcript_parts WHERE meeting_id=:'m'; DELETE FROM meeting_app.meetings WHERE meeting_id=:'m';", m=self.mid)
+        admin("DELETE FROM meeting_app.linear_delivery_attempts WHERE issue_uuid IN (SELECT issue_uuid FROM meeting_app.linear_deliveries WHERE meeting_id=:'m'); DELETE FROM meeting_app.slack_recap_attempts WHERE meeting_id=:'m'; DELETE FROM meeting_app.linear_deliveries WHERE meeting_id=:'m'; DELETE FROM meeting_app.slack_recaps WHERE meeting_id=:'m'; DELETE FROM meeting_app.resolution_outputs WHERE meeting_id=:'m'; DELETE FROM meeting_app.decisions WHERE meeting_id=:'m'; DELETE FROM meeting_app.actions WHERE meeting_id=:'m'; DELETE FROM meeting_app.cues WHERE meeting_id=:'m'; DELETE FROM meeting_app.transcript_parts WHERE meeting_id=:'m'; DELETE FROM meeting_app.meetings WHERE meeting_id=:'m';", m=self.mid)
 
     def sync(self, mapping=None):
         return json.loads(sql("SELECT meeting_app.sync_delivery(:'m', :'team', :'channel', :'mapping'::jsonb);", m=self.mid, team='synthetic-team', channel='synthetic-channel', mapping=json.dumps(mapping if mapping is not None else {'olena':'linear-olena', 'ihor':'linear-ihor'})))
@@ -74,6 +74,36 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(result['linear'], [])
         self.assertIn('Звітуємо щотижня.', self.slack.text(result['slack']['ts']))
         self.assertEqual(len(self.slack.posts), 1)
+
+    def test_delivery_includes_all_stored_correction_evidence(self):
+        replay(self.payload)
+        admin("INSERT INTO meeting_app.resolution_outputs(meeting_id,part_id,actions,decisions) VALUES (:'m',:'p', '[{\"id\":\"missing-documents\",\"evidence_cue_ids\":[\"1\",\"3\"]}]'::jsonb, '[]'::jsonb);", m=self.mid, p=self.pid)
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel',
+                  'assignable_users': {'olena': 'linear-olena'}}
+        delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
+        description = self.linear.create_calls[0]['description']
+        self.assertIn(self.payload['cues'][0]['text'], description)
+        self.assertIn(self.payload['cues'][2]['text'], description)
+        self.assertIn(str(self.payload['cues'][2]['start_ms']), description)
+
+    def test_invalid_stored_supporting_evidence_blocks_remote_create(self):
+        replay(self.payload)
+        admin("INSERT INTO meeting_app.resolution_outputs(meeting_id,part_id,actions,decisions) VALUES (:'m',:'p', '[{\"id\":\"missing-documents\",\"evidence_cue_ids\":[\"1\",\"missing\"]}]'::jsonb, '[]'::jsonb);", m=self.mid, p=self.pid)
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel',
+                  'assignable_users': {'olena': 'linear-olena'}}
+        with self.assertRaises(subprocess.CalledProcessError):
+            delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
+        self.assertEqual(self.linear.create_calls, [])
+        self.assertEqual(len(self.slack.posts), 0)
+
+    def test_missing_action_in_resolution_snapshot_blocks_remote_create(self):
+        replay(self.payload)
+        admin("INSERT INTO meeting_app.resolution_outputs(meeting_id,part_id,actions,decisions) VALUES (:'m',:'p', '[]'::jsonb, '[]'::jsonb);", m=self.mid, p=self.pid)
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel',
+                  'assignable_users': {'olena': 'linear-olena'}}
+        with self.assertRaises(subprocess.CalledProcessError):
+            delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
+        self.assertEqual(self.linear.create_calls, [])
 
     def test_delivery_cycle_refreshes_same_recap_after_review(self):
         replay(self.payload)

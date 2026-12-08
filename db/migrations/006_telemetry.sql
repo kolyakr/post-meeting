@@ -38,6 +38,38 @@ LANGUAGE sql SECURITY DEFINER SET search_path = meeting_app, pg_temp AS $$
 $$;
 REVOKE ALL ON FUNCTION active_delivery_meetings(text, text) FROM PUBLIC;
 
+-- Reconstruct every supporting cue from stored evidence, rather than passing
+-- model-generated quotation text through to the delivery provider.
+CREATE OR REPLACE FUNCTION delivery_evidence(reserved uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = meeting_app, pg_temp AS $$
+DECLARE d linear_deliveries%ROWTYPE; item jsonb; ids jsonb; evidence_id text; cue cues%ROWTYPE;
+        result jsonb := '[]'::jsonb;
+BEGIN
+    SELECT * INTO d FROM linear_deliveries WHERE issue_uuid=reserved;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Unknown reserved delivery'; END IF;
+    SELECT action.value INTO item FROM resolution_outputs o
+      CROSS JOIN LATERAL jsonb_array_elements(o.actions) action(value)
+     WHERE o.meeting_id=d.meeting_id AND o.part_id=d.part_id AND action.value->>'id'=d.action_id;
+    IF NOT FOUND THEN
+        IF EXISTS (SELECT 1 FROM resolution_outputs WHERE meeting_id=d.meeting_id AND part_id=d.part_id) THEN
+            RAISE EXCEPTION 'Action missing from resolution evidence';
+        END IF;
+        RETURN result;
+    END IF;
+    ids := item->'evidence_cue_ids';
+    IF jsonb_typeof(ids) IS DISTINCT FROM 'array' OR jsonb_array_length(ids)=0 THEN
+        RAISE EXCEPTION 'Missing delivery evidence';
+    END IF;
+    FOR evidence_id IN SELECT jsonb_array_elements_text(ids) LOOP
+        SELECT * INTO cue FROM cues c WHERE c.meeting_id=d.meeting_id AND c.part_id=d.part_id AND c.cue_id=evidence_id;
+        IF NOT FOUND OR nullif(btrim(cue.original_text), '') IS NULL THEN RAISE EXCEPTION 'Invalid delivery evidence'; END IF;
+        result := result || jsonb_build_array(jsonb_build_object('cue_id', cue.cue_id, 'quote', cue.original_text, 'start_ms', cue.start_ms));
+    END LOOP;
+    RETURN result;
+END;
+$$;
+REVOKE ALL ON FUNCTION delivery_evidence(uuid) FROM PUBLIC;
+
 -- A row is recorded after a processing attempt finishes. Unfinished attempts
 -- do not contribute a fabricated duration.
 CREATE TABLE IF NOT EXISTS processing_runs (

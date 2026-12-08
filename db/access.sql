@@ -24,6 +24,7 @@ REVOKE ALL ON meeting_app.integration_settings FROM meeting_reader, meeting_writ
 REVOKE ALL ON meeting_app.integration_meetings FROM meeting_reader, meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.integration_config() TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.active_delivery_meetings(text, text) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.delivery_evidence(uuid) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.sync_delivery(text, text, text, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.store_resolution(text, text, jsonb, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.store_transcript(jsonb) TO meeting_writer;
