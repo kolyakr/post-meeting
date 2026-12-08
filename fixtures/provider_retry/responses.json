@@ -16,6 +16,10 @@
     "statusCode": 200,
     "body": {"choices": [{"message": {"content": "{\"actions\":[{\"id\":\"send-acts\",\"description\":\"Надіслати перелік відсутніх актів\",\"cue_id\":\"1\",\"owner_wording\":\"Я\",\"deadline_wording\":null}],\"decisions\":[]}"}}]}
   },
+  "late_valid": {
+    "statusCode": 200,
+    "body": {"choices": [{"message": {"content": "{\"actions\":[{\"id\":\"repeat-send-acts\",\"description\":\"Надіслати перелік відсутніх актів\",\"cue_id\":\"1\",\"owner_wording\":\"Я\",\"deadline_wording\":null},{\"id\":\"reconcile-amounts\",\"description\":\"Звірити суми за актами\",\"cue_id\":\"2\",\"owner_wording\":null,\"deadline_wording\":null}],\"decisions\":[]}"}}]}
+  },
   "unavailable": {
     "statusCode": 503,
     "body": "{\"error\":{\"message\":\"Synthetic provider failure\"}}"
