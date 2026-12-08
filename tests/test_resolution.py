@@ -74,6 +74,26 @@ class ResolutionTests(unittest.TestCase):
         self.assertEqual(result[0]["status"], "approved")
         self.assertIn("1", result[0]["evidence_cue_ids"])
 
+    def test_unsubstantiated_correction_cannot_suppress_a_commitment(self):
+        for speaker, text in (("Олена", "Я зроблю у п’ятницю."),
+                              ("Ігор", "Ні, у п’ятницю.")):
+            with self.subTest(speaker=speaker, text=text):
+                meeting = dict(self.meeting, cues=self.meeting['cues'] + [
+                    {'id': '2', 'speaker': speaker, 'text': text, 'start_ms': 30}])
+                replacement = dict(self.action, id='b', cue_id='2', owner_wording='Олена',
+                                   deadline_wording='п’ятницю', supersedes='a')
+                result = resolve_actions(meeting, [self.action, replacement], self.users)
+                self.assertEqual(len(result), 2)
+                self.assertTrue(all(item['status'] == 'needs_review' for item in result))
+
+    def test_correction_with_different_task_remains_for_review(self):
+        self.meeting['cues'].append({'id': '2', 'speaker': 'Олена', 'text': 'Ні, у п’ятницю.', 'start_ms': 30})
+        replacement = dict(self.action, id='b', cue_id='2', description='Інше завдання', owner_wording='Олена',
+                           deadline_wording='п’ятницю', supersedes='a')
+        result = self.resolve([self.action, replacement])
+        self.assertEqual(len(result), 2)
+        self.assertTrue(all(item['status'] == 'needs_review' for item in result))
+
     def test_multiple_corrections_keep_original_owner_evidence(self):
         self.meeting["cues"].extend([
             {"id": "2", "speaker": "Олена", "text": "Ні, у п’ятницю.", "start_ms": 30},

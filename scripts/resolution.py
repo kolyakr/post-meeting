@@ -80,6 +80,14 @@ def resolve_actions(meeting, actions, assignable_users):
         chronological = bool(previous_result and cue and isinstance(previous_result.get("start_ms"), (int, float))
                              and isinstance(cue.get("start_ms"), (int, float))
                              and cue["start_ms"] > previous_result["start_ms"] and correction_counts[previous] == 1)
+        previous_cue = cues.get(previous_result.get('cue_id')) if previous_result else None
+        correction_evidence = bool(previous_cue and cue and previous_cue.get('speaker') and cue.get('speaker')
+                                   and _normal(previous_cue['speaker']) == _normal(cue['speaker'])
+                                   and isinstance(previous_result.get('description'), str)
+                                   and isinstance(action.get('description'), str)
+                                   and _normal(previous_result['description']) == _normal(action['description'])
+                                   and re.search(r"\b(ні|перепрошую|точніше|виправляю|замість|no|sorry|correction|instead)\b",
+                                                 _normal(cue.get('text', ''))))
         if cue is None:
             reasons.append("unknown evidence cue")
         result["quote"] = cue["text"] if cue else None
@@ -95,7 +103,8 @@ def resolve_actions(meeting, actions, assignable_users):
             if len(matches) == 1:
                 owner = matches[0]
         inherited_owner = bool(previous_result and previous_result["status"] == "approved" and owner is not None
-                               and previous_result["owner_id"] == owner and previous not in superseded and chronological)
+                               and previous_result["owner_id"] == owner and previous not in superseded
+                               and chronological and correction_evidence)
         if wording and not owner_in_cue and not inherited_owner:
             reasons.append("owner wording absent from evidence")
         if owner is None:
@@ -116,7 +125,7 @@ def resolve_actions(meeting, actions, assignable_users):
             reasons.append("deadline wording absent from evidence")
         if previous is not None:
             earlier = ids[:len(resolved)]
-            if previous not in earlier or previous in superseded or not chronological:
+            if previous not in earlier or previous in superseded or not chronological or not correction_evidence:
                 reasons.append("invalid correction")
                 if previous_result and previous not in superseded:
                     previous_result["status"] = "needs_review"
