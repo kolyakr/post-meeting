@@ -39,9 +39,9 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT meeting_app.sync_delivery($1, $2, $3, $4::jsonb) AS delivery",
+        "query": "SELECT CASE WHEN $6::text = 'none' THEN meeting_app.sync_delivery($1, $2, $3, $4::jsonb) ELSE meeting_app.finish_transcript_event($1, $5, $6::text::uuid, $2, $3, $4::jsonb) END AS delivery",
         "options": {
-          "queryReplacement": "={{ [$json.meeting_id, $json.team_id, $json.channel_id, JSON.stringify($json.assignable_users)] }}"
+          "queryReplacement": "={{ [$json.meeting_id, $json.team_id, $json.channel_id, JSON.stringify($json.assignable_users), $json.part_id ?? \"standalone\", $json.claim_token ?? \"none\"] }}"
         }
       }
     }

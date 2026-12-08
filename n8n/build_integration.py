@@ -1,4 +1,4 @@
-"""Generate the delivery-state reconciliation subworkflow."""
+"""Generate the transcript and delivery integration workflows."""
 import argparse
 import json
 from pathlib import Path
@@ -12,8 +12,12 @@ nodes = [
     {'id': 'sync', 'name': 'Reconcile delivery', 'type': 'n8n-nodes-base.postgres', 'typeVersion': 2.6,
      'position': [240, 0], 'credentials': {'postgres': {'id': 'PostMeetingDb', 'name': 'Post-meeting database'}},
      'parameters': {'operation': 'executeQuery',
-                    'query': 'SELECT meeting_app.sync_delivery($1, $2, $3, $4::jsonb) AS delivery',
-                    'options': {'queryReplacement': '={{ [$json.meeting_id, $json.team_id, $json.channel_id, JSON.stringify($json.assignable_users)] }}'}}},
+                    'query': (
+                        "SELECT CASE WHEN $6::text = 'none' THEN meeting_app.sync_delivery($1, $2, $3, $4::jsonb) "
+                        "ELSE meeting_app.finish_transcript_event($1, $5, $6::text::uuid, $2, $3, $4::jsonb) "
+                        "END AS delivery"
+                    ),
+                    'options': {'queryReplacement': '={{ [$json.meeting_id, $json.team_id, $json.channel_id, JSON.stringify($json.assignable_users), $json.part_id ?? "standalone", $json.claim_token ?? "none"] }}'}}},
 ]
 workflow = {'id': 'PostMeetingDeliveryHandoff', 'name': 'Post-meeting · Reconcile delivery', 'active': False,
             'settings': {'executionOrder': 'v1', 'saveDataSuccessExecution': 'none', 'saveDataErrorExecution': 'none',
@@ -37,34 +41,67 @@ def call(node_id, name, position, workflow_id):
                                                  'options': {'waitForSubWorkflow': True}}}
 
 
+def condition(node_id, name, position, value, expected):
+    return {'id': node_id, 'name': name, 'type': 'n8n-nodes-base.if', 'typeVersion': 2.2,
+            'position': position, 'parameters': {'conditions': {
+                'options': {'caseSensitive': True, 'leftValue': '', 'typeValidation': 'strict'},
+                'conditions': [{'id': node_id, 'leftValue': value, 'rightValue': expected,
+                                'operator': {'type': 'string', 'operation': 'equals'}}],
+                'combinator': 'and',
+            }, 'options': {}}}
+
+
 pipeline_nodes = [
     {'id': 'receive', 'name': 'Receive normalized transcript', 'type': 'n8n-nodes-base.executeWorkflowTrigger',
      'typeVersion': 1.1, 'position': [0, 0], 'parameters': {'inputSource': 'passthrough'}},
     code('capture', 'Capture configuration', [220, 0],
-         "const input = $input.first().json; if (!input.transcript || !input.team_id || !input.channel_id || !input.assignable_users) throw new Error('Missing trusted integration configuration'); return [{json: {...input, processing_started_at: new Date().toISOString()}}];"),
-    pg('transcript', 'Store transcript', [440, 0], 'SELECT meeting_app.store_transcript($1::jsonb) AS transcript',
-       '={{ [JSON.stringify($json.transcript)] }}'),
-    code('extract_input', 'Prepare extraction input', [660, 0],
+         "const input = $input.first().json; if (!input.transcript || !input.team_id || !input.channel_id || !input.assignable_users) throw new Error('Missing trusted integration configuration'); return [{json: input}];"),
+    pg('transcript', 'Store transcript', [440, 0], 'SELECT meeting_app.claim_transcript_event($1::jsonb) AS event',
+       "={{ [JSON.stringify($('Capture configuration').first().json.transcript)] }}"),
+    condition('result_ready', 'Result ready?', [660, 0], '={{ $json.event.status }}', 'completed'),
+    code('saved', 'Return saved result', [880, -200], 'return [{json: $input.first().json.event.result}];'),
+    condition('claim_ready', 'Claim acquired?', [880, 100], '={{ $json.event.status }}', 'claimed'),
+    {'id': 'wait', 'name': 'Wait for processing', 'type': 'n8n-nodes-base.wait', 'typeVersion': 1.1,
+     'position': [1100, 320], 'parameters': {'resume': 'timeInterval', 'amount': 2, 'unit': 'seconds'}},
+    code('capture_claim', 'Capture processing claim', [1100, 100], 'return $input.all();'),
+    condition('resolution_ready', 'Resolution saved?', [1320, 100], '={{ String($json.event.resolved) }}', 'true'),
+    code('extract_input', 'Prepare extraction input', [1540, 100],
          "const t = $('Capture configuration').first().json.transcript; return [{json: {meeting_id: t.meeting_id, part_id: t.part_id}}];"),
-    call('extract', 'Extract commitments', [880, 0], 'PostMeetingExtraction'),
-    code('resolution_input', 'Prepare resolution input', [1100, 0],
+    call('extract', 'Extract commitments', [1760, 100], 'PostMeetingExtraction'),
+    code('resolution_input', 'Prepare resolution input', [1980, 100],
          "return [{json: {...$input.first().json, assignable_users: $('Capture configuration').first().json.assignable_users}}];"),
-    call('resolve', 'Resolve candidates', [1320, 0], 'PostMeetingResolution'),
-    pg('save', 'Store resolution', [1540, 0],
-       'SELECT meeting_app.store_resolution($1, $2, $3::jsonb, $4::jsonb) AS stored',
-       '={{ [$json.meeting.meeting_id, $json.meeting.part_id, JSON.stringify($json.actions), JSON.stringify($json.meeting.decisions)] }}'),
-    code('delivery_input', 'Prepare delivery input', [1760, 0],
-         "const c = $('Capture configuration').first().json; return [{json: {meeting_id: c.transcript.meeting_id, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"),
-    call('delivery', 'Reconcile delivery', [1980, 0], 'PostMeetingDeliveryHandoff'),
-    pg('telemetry', 'Record processing time', [2200, 0],
-       'WITH recorded AS (INSERT INTO meeting_app.processing_runs(meeting_id, part_id, started_at, completed_at) VALUES ($1, $2, $3::timestamptz, clock_timestamp()) RETURNING run_id) SELECT $4::jsonb AS delivery, run_id FROM recorded',
-       "={{ [$('Capture configuration').first().json.transcript.meeting_id, $('Capture configuration').first().json.transcript.part_id, $('Capture configuration').first().json.processing_started_at, JSON.stringify($json.delivery)] }}"),
+    call('resolve', 'Resolve candidates', [2200, 100], 'PostMeetingResolution'),
+    pg('save', 'Store resolution', [2420, 100],
+       'SELECT meeting_app.store_event_resolution($1, $2, $3::uuid, $4::jsonb, $5::jsonb) AS actions',
+       "={{ [$json.meeting.meeting_id, $json.meeting.part_id, $('Capture processing claim').first().json.event.token, JSON.stringify($json.actions), JSON.stringify($json.meeting.decisions)] }}"),
+    code('delivery_input', 'Prepare delivery input', [2640, 0],
+         "const c = $('Capture configuration').first().json; const token = $('Capture processing claim').first().json.event.token; return [{json: {meeting_id: c.transcript.meeting_id, part_id: c.transcript.part_id, claim_token: token, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"),
+    call('delivery', 'Reconcile delivery', [2860, 0], 'PostMeetingDeliveryHandoff'),
+    code('result', 'Return processing result', [3080, 0], 'return [{json: $input.first().json.delivery}];'),
 ]
 pipeline = {'id': 'PostMeetingPipeline', 'name': 'Post-meeting · Process normalized transcript', 'active': False,
-            'settings': {'executionOrder': 'v1', 'saveDataSuccessExecution': 'none', 'saveDataErrorExecution': 'none',
+            'settings': {'executionOrder': 'v1', 'executionTimeout': 300,
+                         'saveDataSuccessExecution': 'none', 'saveDataErrorExecution': 'none',
                          'saveManualExecutions': False}, 'nodes': pipeline_nodes, 'connections': {}}
-for source, target in zip(pipeline_nodes, pipeline_nodes[1:]):
-    pipeline['connections'][source['name']] = {'main': [[{'node': target['name'], 'type': 'main', 'index': 0}]]}
+pipeline_routes = {
+    'Receive normalized transcript': ['Capture configuration'],
+    'Capture configuration': ['Store transcript'],
+    'Store transcript': ['Result ready?'],
+    'Result ready?': ['Return saved result', 'Claim acquired?'],
+    'Claim acquired?': ['Capture processing claim', 'Wait for processing'],
+    'Wait for processing': ['Store transcript'],
+    'Capture processing claim': ['Resolution saved?'],
+    'Resolution saved?': ['Prepare delivery input', 'Prepare extraction input'],
+    'Prepare extraction input': ['Extract commitments'],
+    'Extract commitments': ['Prepare resolution input'],
+    'Prepare resolution input': ['Resolve candidates'],
+    'Resolve candidates': ['Store resolution'],
+    'Store resolution': ['Prepare delivery input'],
+    'Prepare delivery input': ['Reconcile delivery'],
+    'Reconcile delivery': ['Return processing result'],
+}
+for source, targets in pipeline_routes.items():
+    pipeline['connections'][source] = {'main': [[{'node': target, 'type': 'main', 'index': 0}] for target in targets]}
 
 recording_nodes = [
     {'id': 'receive', 'name': 'Receive recording', 'type': 'n8n-nodes-base.executeWorkflowTrigger',
