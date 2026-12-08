@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS review_audit (
 
 CREATE OR REPLACE FUNCTION get_review(mid text, pid text, aid text, actor text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = meeting_app, pg_temp AS $$
-DECLARE item jsonb; resolved_reason text;
+DECLARE item jsonb; resolved_reason text; supporting jsonb;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM review_chairs WHERE user_id = actor) THEN
         RAISE EXCEPTION 'Chair access required';
@@ -63,6 +63,21 @@ BEGIN
         $query$ INTO resolved_reason USING mid, pid, aid;
         IF nullif(btrim(resolved_reason), '') IS NOT NULL THEN
             item := jsonb_set(item, '{reason}', to_jsonb(resolved_reason));
+        END IF;
+        EXECUTE $query$
+          SELECT coalesce(jsonb_agg(jsonb_build_object('cue_id', c.cue_id,
+                    'quote', c.original_text, 'start_ms', c.start_ms) ORDER BY ref.ordinality), '[]'::jsonb)
+          FROM meeting_app.resolution_outputs o
+          CROSS JOIN LATERAL jsonb_array_elements(o.actions) AS action(value)
+          CROSS JOIN LATERAL jsonb_array_elements_text(
+              CASE WHEN jsonb_typeof(action.value->'evidence_cue_ids') = 'array'
+                   THEN action.value->'evidence_cue_ids' ELSE '[]'::jsonb END
+          ) WITH ORDINALITY AS ref(cue_id, ordinality)
+          JOIN meeting_app.cues c ON c.meeting_id=o.meeting_id AND c.part_id=o.part_id AND c.cue_id=ref.cue_id
+          WHERE o.meeting_id=$1 AND o.part_id=$2 AND action.value->>'id'=$3
+        $query$ INTO supporting USING mid, pid, aid;
+        IF supporting <> '[]'::jsonb THEN
+            item := jsonb_set(item, '{supporting_evidence}', supporting);
         END IF;
     END IF;
     RETURN item;

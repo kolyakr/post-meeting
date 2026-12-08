@@ -85,6 +85,19 @@ class ReviewTests(unittest.TestCase):
         finally:
             admin("DELETE FROM meeting_app.resolution_outputs WHERE meeting_id=:'m' AND part_id=:'p';", m=self.mid, p=self.pid)
 
+    def test_chair_sees_all_correction_evidence_from_stored_cues(self):
+        if admin("SELECT to_regclass('meeting_app.resolution_outputs') IS NOT NULL;") != 't':
+            self.skipTest('requires the integration storage migration')
+        actions = [{'id': self.aid, 'review_reasons': ['ambiguous'], 'evidence_cue_ids': ['1', '4']}]
+        admin("INSERT INTO meeting_app.resolution_outputs(meeting_id, part_id, actions, decisions) VALUES (:'m', :'p', :'a'::jsonb, '[]');",
+              m=self.mid, p=self.pid, a=json.dumps(actions))
+        try:
+            evidence = self.details()['supporting_evidence']
+            self.assertEqual([cue['cue_id'] for cue in evidence], ['1', '4'])
+            self.assertEqual([cue['quote'] for cue in evidence], [self.fixture['cues'][0]['text'], self.fixture['cues'][3]['text']])
+        finally:
+            admin("DELETE FROM meeting_app.resolution_outputs WHERE meeting_id=:'m' AND part_id=:'p';", m=self.mid, p=self.pid)
+
     def test_repeat_is_idempotent_stale_is_rejected_and_audited(self):
         submission = str(uuid.uuid4())
         first = self.submit(submission, due="")
@@ -151,6 +164,14 @@ console.log(JSON.stringify(fn({first: () => ({json: {item: arg.item}})})[0].json
         self.assertNotIn("<img", html)
         self.assertIn("&lt;img", html)
         self.assertIn("ihor", form["owner_by_label"].values())
+        item['supporting_evidence'] = [{'quote': 'Original cue', 'start_ms': 1000},
+                                       {'quote': '<script>correction</script>', 'start_ms': 2000}]
+        result = subprocess.run(['node', '-e', script], input=json.dumps({'path': str(source), 'item': item}),
+                                capture_output=True, text=True, check=True)
+        html = next(field['html'] for field in json.loads(result.stdout)['fields'] if field['fieldType'] == 'html')
+        self.assertIn('Original cue', html)
+        self.assertIn('&lt;script&gt;correction&lt;/script&gt;', html)
+        self.assertNotIn('<script>', html)
 
     def test_explicit_chair_provisioning_is_idempotent(self):
         user_id = "test-provision-" + uuid.uuid4().hex
