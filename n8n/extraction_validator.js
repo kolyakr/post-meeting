@@ -18,6 +18,9 @@ function validate(item, kind) {
   let clean;
   if (kind === 'actions') {
     if (typeof item.id !== 'string' || !item.id || seen.has(item.id)) throw new Error('Missing or duplicate action ID');
+    if (item.supersedes != null && (typeof item.supersedes !== 'string' || !seen.has(item.supersedes))) {
+      throw new Error('Correction must reference an earlier action');
+    }
     seen.add(item.id);
     for (const key of ['owner_wording', 'deadline_wording']) {
       if (!Object.hasOwn(item, key) || (item[key] !== null && typeof item[key] !== 'string')) {
@@ -26,6 +29,7 @@ function validate(item, kind) {
     }
     clean = {id: item.id, description: item.description, cue_id: item.cue_id,
              owner_wording: item.owner_wording, deadline_wording: item.deadline_wording};
+    if (item.supersedes != null) clean.supersedes = item.supersedes;
   } else {
     clean = {cue_id: item.cue_id, text: item.text};
   }

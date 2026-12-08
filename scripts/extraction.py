@@ -10,7 +10,11 @@ Return JSON with arrays actions and decisions, including empty arrays when none.
 Each action has id (unique string), description, cue_id, owner_wording and
 deadline_wording. Copy the exact words from the cited cue for owner_wording and
 deadline_wording; for example, preserve "Я" rather than replacing it with the
-speaker's name. Use null when omitted. Each decision
+speaker's name. Use null when omitted. When a later commitment explicitly
+corrects an earlier one, include both actions in chronological order and set
+the later action's supersedes to the earlier action's id. Use the same task
+description if only the owner or deadline changes. Omit supersedes otherwise;
+never infer a correction merely because two tasks are similar. Each decision
 has text and cue_id. Cite only a supplied cue ID. Never invent evidence, an
 assignee, or a date. Preserve the language of the meeting.
 """
@@ -72,11 +76,17 @@ def validate_response(raw, cues):
             if kind == "actions":
                 if not isinstance(item.get("id"), str) or not item["id"] or item["id"] in seen:
                     raise ValueError("Missing or duplicate action ID")
+                previous = item.get("supersedes")
+                if previous is not None and (not isinstance(previous, str) or previous not in seen):
+                    raise ValueError("Correction must reference an earlier action")
                 seen.add(item["id"])
                 for name in ("owner_wording", "deadline_wording"):
                     if name not in item or (item[name] is not None and not isinstance(item[name], str)):
                         raise ValueError("Missing or invalid original wording")
             cue = cue_map[item["cue_id"]]
             keys = ("id", "description", "cue_id", "owner_wording", "deadline_wording") if kind == "actions" else ("cue_id", "text")
-            output[kind].append(dict({key: item[key] for key in keys}, quote=cue["text"], start_ms=cue["start_ms"]))
+            clean = dict({key: item[key] for key in keys}, quote=cue["text"], start_ms=cue["start_ms"])
+            if kind == 'actions' and item.get('supersedes') is not None:
+                clean['supersedes'] = item['supersedes']
+            output[kind].append(clean)
     return output

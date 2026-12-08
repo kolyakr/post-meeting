@@ -27,12 +27,24 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(result["actions"][0]["quote"], self.cues[0]["text"])
         self.assertEqual(result["actions"][0]["start_ms"], 42)
 
-    def test_model_cannot_set_delivery_or_correction_fields(self):
-        self.response["actions"][0].update(status="approved", owner_id="other", supersedes="other-action")
+    def test_model_cannot_set_delivery_fields(self):
+        self.response["actions"][0].update(status="approved", owner_id="other")
         action = validate_response(json.dumps(self.response), self.cues)["actions"][0]
         self.assertNotIn("status", action)
         self.assertNotIn("owner_id", action)
         self.assertNotIn("supersedes", action)
+
+    def test_correction_hint_must_reference_an_earlier_action(self):
+        self.cues.append({'id': '4', 'speaker': 'Олена', 'text': 'Ні, у п’ятницю.', 'start_ms': 70})
+        correction = dict(self.response['actions'][0], id='b', cue_id='4',
+                          deadline_wording='п’ятницю', supersedes='a')
+        self.response['actions'].append(correction)
+        result = validate_response(json.dumps(self.response), self.cues)
+        self.assertEqual(result['actions'][1]['supersedes'], 'a')
+        for invalid in ('missing', 'b', 1, ''):
+            correction['supersedes'] = invalid
+            with self.subTest(value=invalid), self.assertRaises(ValueError):
+                validate_response(json.dumps(self.response), self.cues)
 
     def test_empty_is_valid(self):
         self.assertEqual(validate_response('{"actions": [], "decisions": []}', self.cues), {"actions": [], "decisions": []})
@@ -112,6 +124,13 @@ try {
         self.assertEqual(json.loads(result.stdout)["actions"][0]["quote"], self.cues[0]["text"])
         self.response["actions"][0]["status"] = "approved"
         self.assertNotIn("status", json.loads(run(self.response).stdout)["actions"][0])
+        self.cues.append({'id': '4', 'speaker': 'Олена', 'text': 'Ні, у п’ятницю.', 'start_ms': 70})
+        correction = dict(self.response['actions'][0], id='b', cue_id='4', supersedes='a')
+        self.response['actions'].append(correction)
+        self.assertEqual(json.loads(run(self.response).stdout)['actions'][1]['supersedes'], 'a')
+        correction['supersedes'] = 'missing'
+        self.assertNotEqual(run(self.response).returncode, 0)
+        self.response['actions'].pop()
         self.assertEqual(run({"actions": [], "decisions": []}).returncode, 0)
         self.response["actions"][0]["cue_id"] = "unknown"
         self.assertNotEqual(run(self.response).returncode, 0)
