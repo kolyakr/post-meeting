@@ -35,7 +35,7 @@ up: setup
 	$(MAKE) import
 
 migrate:
-	$(compose) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d meetings -f /project/db/migrations/001_foundation.sql -f /project/db/migrations/002_intake.sql -f /project/db/migrations/003_review.sql -f /project/db/migrations/004_linear_delivery.sql -f /project/db/migrations/005_slack_delivery.sql -f /project/db/migrations/006_telemetry.sql -f /project/db/migrations/007_event_replay.sql -f /project/db/access.sql
+	$(compose) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d meetings -f /project/db/migrations/001_foundation.sql -f /project/db/migrations/002_intake.sql -f /project/db/migrations/003_review.sql -f /project/db/migrations/004_linear_delivery.sql -f /project/db/migrations/005_slack_delivery.sql -f /project/db/migrations/006_telemetry.sql -f /project/db/migrations/007_event_replay.sql -f /project/db/migrations/008_provider_retry.sql -f /project/db/access.sql
 
 import:
 	$(compose) exec -T n8n sh /project/n8n/import.sh
