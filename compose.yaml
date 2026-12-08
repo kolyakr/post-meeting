@@ -1,5 +1,18 @@
 name: post-meeting
 services:
+  intake:
+    build:
+      context: .
+      dockerfile: n8n/intake.Dockerfile
+    environment:
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:?run make setup}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      NO_SPEECH_THRESHOLD: ${NO_SPEECH_THRESHOLD:-0.6}
+      GROQ_UPLOAD_LIMIT_BYTES: ${GROQ_UPLOAD_LIMIT_BYTES:-25000000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   postgres:
     image: postgres:17
     environment:

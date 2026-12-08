@@ -3,10 +3,19 @@
 ## Project and current state
 
 This project turns meeting commitments into assigned work. The planned flow is
-Zoom or a local WebVTT fixture → n8n intake → Groq extraction → owner and
+a per-speaker meeting recording or a local WebVTT fixture → n8n intake → Groq
+Whisper transcription into named-speaker WebVTT → Groq extraction → owner and
 deadline resolution → chair review when needed → Linear issues and one Slack
 recap. PostgreSQL stores the evidence and delivery state. Grafana reads
 workflow data for monitoring.
+
+Zoom was dropped as the live source because its transcript event needs a paid
+account tier. The demo records a Discord call with a multitrack recorder such
+as Craig, which saves one audio file per speaker. The speaker label comes from
+the track, so Whisper needs no speaker detection. Every source must produce the
+same v1 named-speaker WebVTT, so later stages never depend on the platform. A
+Google Meet adapter is optional and only possible on an edition that includes
+Meet transcripts.
 
 The current baseline is a local replay of a fictional Ukrainian accounting
 meeting with fixed extraction results. Both the CLI and the manual n8n workflow
@@ -85,7 +94,9 @@ zone. Route ambiguous items to private chair review. Use one reserved Linear
 issue UUID per approved action and one Slack recap per meeting. When a create
 request may have succeeded, reconcile it before retrying. Keep provider
 credentials in local configuration and use synthetic data in fixtures, issues,
-test logs, and sandbox runs.
+test logs, and sandbox runs. Record only teammates who agree to it, reading
+synthetic scripts. Keep audio out of the repository. Commit the saved Whisper
+JSON responses as test fixtures instead, so intake tests make no network calls.
 
 ## Branches, commits, and pull requests
 

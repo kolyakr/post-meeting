@@ -30,12 +30,12 @@ check-resolution-workflow:
 
 up: setup
 	orbctl start
-	$(compose) up -d --wait
+	$(compose) up -d --wait --build
 	$(MAKE) migrate
 	$(MAKE) import
 
 migrate:
-	$(compose) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d meetings -f /project/db/migrations/001_foundation.sql -f /project/db/migrations/003_review.sql -f /project/db/migrations/004_linear_delivery.sql -f /project/db/migrations/005_slack_delivery.sql -f /project/db/access.sql
+	$(compose) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d meetings -f /project/db/migrations/001_foundation.sql -f /project/db/migrations/002_intake.sql -f /project/db/migrations/003_review.sql -f /project/db/migrations/004_linear_delivery.sql -f /project/db/migrations/005_slack_delivery.sql -f /project/db/access.sql
 
 import:
 	$(compose) exec -T n8n sh /project/n8n/import.sh
@@ -45,12 +45,14 @@ import-sandbox:
 
 workflow:
 	python3 n8n/build_workflow.py
+	python3 n8n/build_intake.py
 
 replay:
 	python3 scripts/replay.py
 
 check:
 	python3 n8n/build_workflow.py --check
+	python3 n8n/build_intake.py --check
 	python3 scripts/replay.py --check
 
 down:
