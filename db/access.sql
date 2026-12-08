@@ -35,6 +35,12 @@ GRANT EXECUTE ON FUNCTION meeting_app.delivery_evidence(uuid) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.sync_delivery(text, text, text, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.store_resolution(text, text, jsonb, jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.store_transcript(jsonb) TO meeting_writer;
+REVOKE ALL ON meeting_app.transcript_events FROM meeting_reader, meeting_writer;
+GRANT EXECUTE ON FUNCTION
+    meeting_app.claim_transcript_event(jsonb),
+    meeting_app.store_event_resolution(text, text, uuid, jsonb, jsonb),
+    meeting_app.finish_transcript_event(text, text, uuid, text, text, jsonb)
+    TO meeting_writer;
 REVOKE ALL ON FUNCTION meeting_app.replay_fixture(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION meeting_app.replay_fixture(jsonb) TO meeting_writer;
 -- Linear delivery queue (004): the writer changes delivery state only through

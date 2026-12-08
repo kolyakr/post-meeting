@@ -4,6 +4,7 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
+    "executionTimeout": 300,
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none",
     "saveManualExecutions": false
@@ -32,7 +33,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const input = $input.first().json; if (!input.transcript || !input.team_id || !input.channel_id || !input.assignable_users) throw new Error('Missing trusted integration configuration'); return [{json: {...input, processing_started_at: new Date().toISOString()}}];"
+        "jsCode": "const input = $input.first().json; if (!input.transcript || !input.team_id || !input.channel_id || !input.assignable_users) throw new Error('Missing trusted integration configuration'); return [{json: input}];"
       }
     },
     {
@@ -52,10 +53,147 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT meeting_app.store_transcript($1::jsonb) AS transcript",
+        "query": "SELECT meeting_app.claim_transcript_event($1::jsonb) AS event",
         "options": {
-          "queryReplacement": "={{ [JSON.stringify($json.transcript)] }}"
+          "queryReplacement": "={{ [JSON.stringify($('Capture configuration').first().json.transcript)] }}"
         }
+      }
+    },
+    {
+      "id": "result_ready",
+      "name": "Result ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "result_ready",
+              "leftValue": "={{ $json.event.status }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "saved",
+      "name": "Return saved result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "return [{json: $input.first().json.event.result}];"
+      }
+    },
+    {
+      "id": "claim_ready",
+      "name": "Claim acquired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "claim_ready",
+              "leftValue": "={{ $json.event.status }}",
+              "rightValue": "claimed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wait",
+      "name": "Wait for processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        320
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "capture_claim",
+      "name": "Capture processing claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "jsCode": "return $input.all();"
+      }
+    },
+    {
+      "id": "resolution_ready",
+      "name": "Resolution saved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "resolution_ready",
+              "leftValue": "={{ String($json.event.resolved) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       }
     },
     {
@@ -64,8 +202,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        660,
-        0
+        1540,
+        100
       ],
       "parameters": {
         "jsCode": "const t = $('Capture configuration').first().json.transcript; return [{json: {meeting_id: t.meeting_id, part_id: t.part_id}}];"
@@ -77,8 +215,8 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1,
       "position": [
-        880,
-        0
+        1760,
+        100
       ],
       "parameters": {
         "source": "database",
@@ -94,8 +232,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
-        0
+        1980,
+        100
       ],
       "parameters": {
         "jsCode": "return [{json: {...$input.first().json, assignable_users: $('Capture configuration').first().json.assignable_users}}];"
@@ -107,8 +245,8 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1,
       "position": [
-        1320,
-        0
+        2200,
+        100
       ],
       "parameters": {
         "source": "database",
@@ -124,8 +262,8 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        1540,
-        0
+        2420,
+        100
       ],
       "credentials": {
         "postgres": {
@@ -135,9 +273,9 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT meeting_app.store_resolution($1, $2, $3::jsonb, $4::jsonb) AS stored",
+        "query": "SELECT meeting_app.store_event_resolution($1, $2, $3::uuid, $4::jsonb, $5::jsonb) AS actions",
         "options": {
-          "queryReplacement": "={{ [$json.meeting.meeting_id, $json.meeting.part_id, JSON.stringify($json.actions), JSON.stringify($json.meeting.decisions)] }}"
+          "queryReplacement": "={{ [$json.meeting.meeting_id, $json.meeting.part_id, $('Capture processing claim').first().json.event.token, JSON.stringify($json.actions), JSON.stringify($json.meeting.decisions)] }}"
         }
       }
     },
@@ -147,11 +285,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1760,
+        2640,
         0
       ],
       "parameters": {
-        "jsCode": "const c = $('Capture configuration').first().json; return [{json: {meeting_id: c.transcript.meeting_id, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"
+        "jsCode": "const c = $('Capture configuration').first().json; const token = $('Capture processing claim').first().json.event.token; return [{json: {meeting_id: c.transcript.meeting_id, part_id: c.transcript.part_id, claim_token: token, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"
       }
     },
     {
@@ -160,7 +298,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1,
       "position": [
-        1980,
+        2860,
         0
       ],
       "parameters": {
@@ -172,26 +310,16 @@
       }
     },
     {
-      "id": "telemetry",
-      "name": "Record processing time",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
+      "id": "result",
+      "name": "Return processing result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        2200,
+        3080,
         0
       ],
-      "credentials": {
-        "postgres": {
-          "id": "PostMeetingDb",
-          "name": "Post-meeting database"
-        }
-      },
       "parameters": {
-        "operation": "executeQuery",
-        "query": "WITH recorded AS (INSERT INTO meeting_app.processing_runs(meeting_id, part_id, started_at, completed_at) VALUES ($1, $2, $3::timestamptz, clock_timestamp()) RETURNING run_id) SELECT $4::jsonb AS delivery, run_id FROM recorded",
-        "options": {
-          "queryReplacement": "={{ [$('Capture configuration').first().json.transcript.meeting_id, $('Capture configuration').first().json.transcript.part_id, $('Capture configuration').first().json.processing_started_at, JSON.stringify($json.delivery)] }}"
-        }
+        "jsCode": "return [{json: $input.first().json.delivery}];"
       }
     }
   ],
@@ -220,6 +348,82 @@
     },
     "Store transcript": {
       "main": [
+        [
+          {
+            "node": "Result ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result ready?": {
+      "main": [
+        [
+          {
+            "node": "Return saved result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim acquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim acquired?": {
+      "main": [
+        [
+          {
+            "node": "Capture processing claim",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for processing": {
+      "main": [
+        [
+          {
+            "node": "Store transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture processing claim": {
+      "main": [
+        [
+          {
+            "node": "Resolution saved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolution saved?": {
+      "main": [
+        [
+          {
+            "node": "Prepare delivery input",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Prepare extraction input",
@@ -299,7 +503,7 @@
       "main": [
         [
           {
-            "node": "Record processing time",
+            "node": "Return processing result",
             "type": "main",
             "index": 0
           }
