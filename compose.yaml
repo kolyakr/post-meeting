@@ -1,5 +1,19 @@
 name: post-meeting
 services:
+  delivery-worker:
+    profiles: ["delivery"]
+    build:
+      context: .
+      dockerfile: n8n/delivery.Dockerfile
+    environment:
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:?run make setup}
+      LINEAR_API_KEY: ${LINEAR_API_KEY:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   postgres:
     image: postgres:17
     environment:

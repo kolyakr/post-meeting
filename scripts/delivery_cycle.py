@@ -6,6 +6,10 @@ and an assignable_users object mapping local roster IDs to Linear user IDs:
     python3 scripts/delivery_cycle.py --meeting MEETING_ID --config CONFIG.json
 
 Use --watch to repeat at a bounded interval, including after a chair decision.
+To process all meetings registered for the operator-configured destination:
+
+    python3 scripts/delivery_cycle.py --all --watch
+
 Provider credentials are read from the environment or local .env by the workers.
 """
 import argparse
@@ -54,17 +58,40 @@ def run_cycle(meeting_id, config, linear_client, slack_client, worker_id, max_ac
     return {'meeting_id': meeting_id, 'linear': deliveries, 'recap': recap, 'slack': slack}
 
 
+def active_meetings(config):
+    return json.loads(query("SELECT meeting_app.active_delivery_meetings(:'team', :'channel');",
+                            '-v', 'team=' + config['team_id'], '-v', 'channel=' + config['channel_id']))
+
+
+def run_all_cycles(config, linear_client, slack_client, worker_id, meetings=active_meetings, cycle=run_cycle):
+    results = []
+    for meeting_id in meetings(config):
+        try:
+            results.append(cycle(meeting_id, config, linear_client, slack_client, worker_id))
+        except Exception as error:
+            # Avoid leaking provider messages or credentials into worker logs.
+            results.append({'meeting_id': meeting_id, 'error': type(error).__name__})
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--meeting', required=True)
-    parser.add_argument('--config', required=True, help='path to trusted JSON delivery configuration')
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument('--meeting')
+    selection.add_argument('--all', action='store_true', help='all meetings for the operator-configured destination')
+    parser.add_argument('--config', help='path to trusted JSON delivery configuration (required with --meeting)')
     parser.add_argument('--watch', action='store_true', help='repeat until interrupted')
     parser.add_argument('--interval', type=int, default=30, help='seconds between cycles (minimum 30)')
     args = parser.parse_args()
     if args.interval < 30:
         parser.error('--interval must be at least 30 seconds')
-    with Path(args.config).open(encoding='utf-8') as source:
-        config = json.load(source)
+    if args.all and args.config:
+        parser.error('--all reads operator configuration from the database')
+    if args.meeting and not args.config:
+        parser.error('--meeting requires --config')
+    if args.meeting:
+        with Path(args.config).open(encoding='utf-8') as source:
+            config = json.load(source)
     linear_key, slack_token = linear_worker._api_key(), slack_worker._token()
     if not linear_key.startswith('lin_api_') or not slack_token.startswith('xoxb-'):
         raise SystemExit('Configure both Linear and Slack provider credentials before running delivery.')
@@ -72,7 +99,12 @@ def main():
     slack = slack_worker.SlackClient(slack_token)
     worker_id = f'integration-{os.getpid()}'
     while True:
-        print(json.dumps(run_cycle(args.meeting, config, linear, slack, worker_id), ensure_ascii=False), flush=True)
+        if args.all:
+            config = json.loads(query('SELECT meeting_app.integration_config();'))
+            result = run_all_cycles(config, linear, slack, worker_id)
+        else:
+            result = run_cycle(args.meeting, config, linear, slack, worker_id)
+        print(json.dumps(result, ensure_ascii=False), flush=True)
         if not args.watch:
             break
         time.sleep(args.interval)

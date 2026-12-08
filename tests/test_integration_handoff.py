@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,7 @@ from replay import replay, query
 import linear_worker
 import slack_worker
 import delivery_cycle
+import delivery_service
 import configure_integration
 from test_linear_recovery import FakeLinear
 from test_slack_recovery import FakeSlack
@@ -86,6 +88,57 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(len(self.slack.posts), 1)
         self.assertIn('TST-2', self.slack.text(first))
         self.assertIn('Pending review: 0', self.slack.text(first))
+
+    def test_all_meeting_cycle_continues_after_one_meeting_fails(self):
+        seen = []
+        def cycle(meeting, config, linear, slack, worker_id):
+            seen.append(meeting)
+            if meeting == 'broken':
+                raise ValueError('sensitive provider detail')
+            return {'meeting_id': meeting, 'result': 'delivered'}
+        result = delivery_cycle.run_all_cycles({'team_id': 'team', 'channel_id': 'channel', 'assignable_users': {}},
+                                               object(), object(), 'test',
+                                               meetings=lambda config: ['broken', 'healthy'], cycle=cycle)
+        self.assertEqual(seen, ['broken', 'healthy'])
+        self.assertEqual(result[0], {'meeting_id': 'broken', 'error': 'ValueError'})
+        self.assertEqual(result[1]['result'], 'delivered')
+
+    @patch('delivery_service.subprocess.run')
+    def test_container_database_query_passes_values_as_psql_variables(self, run):
+        run.return_value.stdout = 'ok\n'
+        with patch.dict('os.environ', {'WORKFLOW_DB_PASSWORD': 'synthetic-password'}):
+            result = delivery_service.direct_query("SELECT :'value';", '-v', "value=quoted ' input")
+        self.assertEqual(result, 'ok')
+        args, kwargs = run.call_args
+        self.assertIn("value=quoted ' input", args[0])
+        self.assertEqual(kwargs['input'], "SELECT :'value';")
+        self.assertEqual(kwargs['env']['PGPASSWORD'], 'synthetic-password')
+        self.assertNotIn('synthetic-password', args[0])
+
+    def test_all_meeting_cycle_only_discovers_matching_destinations(self):
+        replay(self.payload)
+        self.sync()
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel', 'assignable_users': {}}
+        self.assertIn(self.mid, delivery_cycle.active_meetings(config))
+        self.assertNotIn(self.mid, delivery_cycle.active_meetings(dict(config, team_id='other-team')))
+        self.assertNotIn(self.mid, delivery_cycle.active_meetings(dict(config, channel_id='other-channel')))
+        with self.assertRaises(subprocess.CalledProcessError):
+            sql("SELECT meeting_app.sync_delivery(:'m', 'synthetic-team', 'other-channel', '{}'::jsonb);", m=self.mid)
+
+    def test_all_meeting_cycle_updates_recap_after_review(self):
+        replay(self.payload)
+        self.sync()
+        config = {'team_id': 'synthetic-team', 'channel_id': 'synthetic-channel',
+                  'assignable_users': {'olena': 'linear-olena', 'ihor': 'linear-ihor'}}
+        first = delivery_cycle.run_all_cycles(config, self.linear, self.slack, 'test')
+        self.assertEqual(first[0]['meeting_id'], self.mid)
+        ts = next(iter(self.slack.messages))
+        self.assertIn('Pending review: 1', self.slack.text(ts))
+        admin("UPDATE meeting_app.actions SET status='approved', owner_id='ihor' WHERE meeting_id=:'m' AND action_id='reconcile-balances';", m=self.mid)
+        delivery_cycle.run_all_cycles(config, self.linear, self.slack, 'test')
+        self.assertEqual(len(self.slack.posts), 1)
+        self.assertIn('TST-2', self.slack.text(ts))
+        self.assertIn('Pending review: 0', self.slack.text(ts))
 
     def test_real_review_transaction_drives_delivery_and_recap(self):
         if admin("SELECT to_regprocedure('meeting_app.submit_review(text,text,text,text,uuid,integer,text,text,text,date)') IS NOT NULL;") != 't':

@@ -24,6 +24,20 @@ END;
 $$;
 REVOKE ALL ON FUNCTION integration_config() FROM PUBLIC;
 
+-- Remember each meeting's trusted destinations so an operator's worker can
+-- discover it after the form returns and after later chair decisions.
+CREATE TABLE IF NOT EXISTS integration_meetings (
+    meeting_id text PRIMARY KEY REFERENCES meetings ON DELETE CASCADE,
+    team_id text NOT NULL,
+    channel_id text NOT NULL
+);
+CREATE OR REPLACE FUNCTION active_delivery_meetings(team text, channel text) RETURNS jsonb
+LANGUAGE sql SECURITY DEFINER SET search_path = meeting_app, pg_temp AS $$
+    SELECT coalesce(jsonb_agg(meeting_id ORDER BY meeting_id), '[]'::jsonb)
+      FROM integration_meetings WHERE team_id = team AND channel_id = channel;
+$$;
+REVOKE ALL ON FUNCTION active_delivery_meetings(text, text) FROM PUBLIC;
+
 -- A row is recorded after a processing attempt finishes. Unfinished attempts
 -- do not contribute a fabricated duration.
 CREATE TABLE IF NOT EXISTS processing_runs (
@@ -172,6 +186,11 @@ BEGIN
     END IF;
     PERFORM 1 FROM meetings WHERE meeting_id = mid FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Unknown meeting'; END IF;
+    INSERT INTO integration_meetings(meeting_id, team_id, channel_id) VALUES(mid, team, channel)
+        ON CONFLICT DO NOTHING;
+    IF NOT EXISTS (SELECT 1 FROM integration_meetings WHERE meeting_id=mid AND team_id=team AND channel_id=channel) THEN
+        RAISE EXCEPTION 'Meeting delivery destination cannot be changed';
+    END IF;
     FOR item IN
         SELECT a.part_id, a.action_id, a.owner_id, c.original_text
         FROM actions a JOIN cues c USING (meeting_id, part_id, cue_id)

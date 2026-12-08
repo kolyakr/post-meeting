@@ -20,6 +20,13 @@ import:
 import-sandbox:
 	$(compose) exec -T n8n sh /project/n8n/import_sandbox.sh
 
+# Configure verified destinations first with scripts/configure_integration.py.
+delivery-start:
+	$(compose) --profile delivery up -d --build delivery-worker
+
+delivery-stop:
+	$(compose) --profile delivery stop delivery-worker
+
 workflow:
 	python3 n8n/build_workflow.py
 	python3 n8n/build_integration.py

@@ -1,0 +1,10 @@
+**
+!scripts/
+!scripts/delivery_service.py
+!scripts/delivery_cycle.py
+!scripts/linear_worker.py
+!scripts/slack_worker.py
+!scripts/replay.py
+!scripts/fixture.py
+!n8n/
+!n8n/delivery.Dockerfile
