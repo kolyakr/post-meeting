@@ -58,6 +58,15 @@ class ExtractionTests(unittest.TestCase):
         self.assertIn("commitment", instructions)
         self.assertIn("json", instructions)
 
+    def test_request_and_workflow_use_available_model_and_verbatim_owner_wording(self):
+        meeting = {"started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv", "roster": {}, "cues": self.cues}
+        request = build_request(meeting)
+        self.assertEqual(request['model'], 'openai/gpt-oss-120b')
+        self.assertIn('exact words', request['messages'][0]['content'].lower())
+        workflow = json.loads((Path(__file__).resolve().parents[1] / 'n8n/workflows/extraction.json').read_text())
+        prepare = next(node for node in workflow['nodes'] if node['name'] == 'Prepare extraction')
+        self.assertIn("model: 'openai/gpt-oss-120b'", prepare['parameters']['jsCode'])
+
     def test_fixed_response_adapter_validates_before_return(self):
         meeting = {"started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv", "roster": {}, "cues": self.cues}
         result = extract(meeting, lambda request: json.dumps(self.response))

@@ -15,7 +15,7 @@ if (!meeting || !Array.isArray(meeting.cues) || !meeting.started_at || !meeting.
   throw new Error('Missing extraction input');
 }
 const source = {started_at: meeting.started_at, timezone: meeting.timezone, roster: meeting.roster, cues: meeting.cues};
-return [{json: {meeting, request: {model: 'llama-3.3-70b-versatile', temperature: 0,
+return [{json: {meeting, request: {model: 'openai/gpt-oss-120b', temperature: 0,
   response_format: {type: 'json_object'}, messages: [{role: 'system', content: PROMPT},
   {role: 'user', content: JSON.stringify(source)}]}}}];
 """.replace("PROMPT", json.dumps(PROMPT, ensure_ascii=False))
