@@ -102,7 +102,11 @@ def resolve_actions(meeting, actions, assignable_users):
             matches = _matches(name, roster)
             if len(matches) == 1:
                 owner = matches[0]
-        if (wording is None and previous_result and previous_result['status'] == 'approved'
+        correction_marker_as_owner = bool(isinstance(wording, str) and _normal(wording) in ('ні', 'no')
+                                          and correction_evidence)
+        if correction_marker_as_owner:
+            owner_in_cue = False
+        if ((wording is None or correction_marker_as_owner) and previous_result and previous_result['status'] == 'approved'
                 and previous not in superseded and chronological and correction_evidence):
             owner = previous_result['owner_id']
         inherited_owner = bool(previous_result and previous_result["status"] == "approved" and owner is not None
@@ -135,7 +139,8 @@ def resolve_actions(meeting, actions, assignable_users):
                     previous_result["review_reasons"].append("conflicting correction")
             else:
                 superseded.add(previous)
-        result["evidence_cue_ids"] = (previous_result["evidence_cue_ids"] if inherited_owner and not owner_in_cue else []) + ([cue["id"]] if cue else [])
+        linked_evidence = previous_result["evidence_cue_ids"] if previous_result and previous in superseded else []
+        result["evidence_cue_ids"] = linked_evidence + ([cue["id"]] if cue else [])
         result.update(owner_id=owner, assignee_id=assignee, due_on=due,
                       status="needs_review" if reasons else "approved", review_reasons=reasons)
         resolved.append(result)

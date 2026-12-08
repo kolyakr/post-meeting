@@ -84,6 +84,24 @@ class ResolutionTests(unittest.TestCase):
                          ('approved', 'olena', '2026-11-27'))
         self.assertEqual(result[0]['evidence_cue_ids'], ['1', '2'])
 
+    def test_correction_marker_misread_as_owner_retains_prior_evidence(self):
+        self.meeting['cues'].append({'id': '2', 'speaker': 'Олена', 'text': 'Ні, у п’ятницю.', 'start_ms': 30})
+        correction = dict(self.action, id='b', cue_id='2', owner_wording='Ні',
+                          deadline_wording='п’ятницю', supersedes='a')
+        result = self.resolve([self.action, correction])
+        self.assertEqual(len(result), 1)
+        self.assertEqual((result[0]['status'], result[0]['owner_id']), ('approved', 'olena'))
+        self.assertEqual(result[0]['evidence_cue_ids'], ['1', '2'])
+
+    def test_pending_correction_preserves_original_and_correction_cues(self):
+        self.meeting['cues'].append({'id': '2', 'speaker': 'Олена', 'text': 'Ні, скоро.', 'start_ms': 30})
+        correction = dict(self.action, id='b', cue_id='2', owner_wording=None,
+                          deadline_wording='скоро', supersedes='a')
+        result = self.resolve([self.action, correction])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]['status'], 'needs_review')
+        self.assertEqual(result[0]['evidence_cue_ids'], ['1', '2'])
+
     def test_unsubstantiated_correction_cannot_suppress_a_commitment(self):
         for speaker, text in (("Олена", "Я зроблю у п’ятницю."),
                               ("Ігор", "Ні, у п’ятницю.")):
