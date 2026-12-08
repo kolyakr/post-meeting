@@ -1,0 +1,205 @@
+{
+  "id": "PostMeetingReview",
+  "name": "Post-meeting · Chair review",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "nodes": [
+    {
+      "id": "select",
+      "name": "Select review",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "post-meeting-chair-review",
+      "parameters": {
+        "authentication": "n8nUserAuth",
+        "formTitle": "Chair review",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "meeting_id",
+              "fieldLabel": "Meeting ID",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldName": "part_id",
+              "fieldLabel": "Transcript part ID",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldName": "action_id",
+              "fieldLabel": "Action ID",
+              "fieldType": "text",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "includeUserInOutput": true
+        }
+      }
+    },
+    {
+      "id": "get",
+      "name": "Get review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.get_review($1, $2, $3, $4) AS item, gen_random_uuid() AS submission_id",
+        "options": {
+          "queryReplacement": "={{ [$json.meeting_id, $json.part_id, $json.action_id, $json.user.id] }}"
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "name": "Prepare form",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Build the chair's form from the stored item; transcript text is untrusted.\nconst item = $input.first().json.item;\nif (!item || !item.roster || typeof item.roster !== 'object' || Array.isArray(item.roster)) {\n  throw new Error('Review item has no roster');\n}\nconst escape = value => String(value ?? '').replace(/[&<>\"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '\"':'&quot;', \"'\":'&#39;'}[c]));\nconst timestamp = milliseconds => {\n  const seconds = Math.floor(milliseconds / 1000);\n  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]\n    .map(n => String(n).padStart(2, '0')).join(':');\n};\nconst owner_by_label = {'Unassigned': ''};\nfor (const [id, entry] of Object.entries(item.roster)) {\n  const name = typeof entry === 'string' ? entry : entry && entry.name;\n  if (typeof name !== 'string' || !name) throw new Error('Invalid roster entry');\n  owner_by_label[`${name} [${id}]`] = id;\n}\nconst evidence = Array.isArray(item.supporting_evidence) && item.supporting_evidence.length\n  ? item.supporting_evidence : [{quote: item.quote, start_ms: item.start_ms}];\nconst html = evidence.map(cue => `<p><strong>Source (${escape(timestamp(cue.start_ms))}):</strong> ${escape(cue.quote)}</p>`).join('') +\n             `<p><strong>Reason:</strong> ${escape(item.reason)}</p>`;\nreturn [{json: {owner_by_label, fields: [\n  {fieldType: 'html', html},\n  {fieldName: 'description', fieldLabel: 'Action', fieldType: 'textarea', defaultValue: item.description, requiredField: true},\n  {fieldName: 'owner', fieldLabel: 'Owner', fieldType: 'dropdown', fieldOptions: {values: Object.keys(owner_by_label).map(option => ({option}))}, requiredField: true},\n  {fieldName: 'due', fieldLabel: 'Due date (optional)', fieldType: 'date', defaultValue: item.due_on || ''},\n  {fieldName: 'decision', fieldLabel: 'Decision', fieldType: 'dropdown', fieldOptions: {values: [{option: 'Approve'}, {option: 'Dismiss'}]}, requiredField: true}\n]}}];\n"
+      }
+    },
+    {
+      "id": "form",
+      "name": "Review item",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        660,
+        0
+      ],
+      "webhookId": "post-meeting-review-item",
+      "parameters": {
+        "operation": "page",
+        "defineForm": "json",
+        "jsonOutput": "={{ JSON.stringify($json.fields) }}",
+        "options": {
+          "formTitle": "Review action"
+        }
+      }
+    },
+    {
+      "id": "save",
+      "name": "Save review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.submit_review($1, $2, $3, $4, $5::uuid, $6::int, $7, $8, NULLIF($9, ''), NULLIF($10, '')::date) AS review",
+        "options": {
+          "queryReplacement": "={{ [ $('Get review').first().json.item.meeting_id, $('Get review').first().json.item.part_id, $('Get review').first().json.item.action_id, $('Select review').first().json.user.id, $('Get review').first().json.submission_id, $('Get review').first().json.item.version, ($json.decision || '').toLowerCase(), $json.description, $('Prepare form').first().json.owner_by_label[$json.owner] || '', $json.due || '' ] }}"
+        }
+      }
+    },
+    {
+      "id": "done",
+      "name": "Review saved",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "text",
+        "completionTitle": "Review saved",
+        "completionMessage": "Your decision was recorded."
+      }
+    }
+  ],
+  "connections": {
+    "Select review": {
+      "main": [
+        [
+          {
+            "node": "Get review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get review": {
+      "main": [
+        [
+          {
+            "node": "Prepare form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare form": {
+      "main": [
+        [
+          {
+            "node": "Review item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review item": {
+      "main": [
+        [
+          {
+            "node": "Save review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save review": {
+      "main": [
+        [
+          {
+            "node": "Review saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
