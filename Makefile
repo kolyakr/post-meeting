@@ -19,6 +19,15 @@ check: check-review-workflow
 check-review-workflow:
 	python3 n8n/build_review.py --check
 
+.PHONY: resolution-workflow check-resolution-workflow
+workflow: resolution-workflow
+resolution-workflow:
+	python3 n8n/build_resolution.py
+
+check: check-resolution-workflow
+check-resolution-workflow:
+	python3 n8n/build_resolution.py --check
+
 up: setup
 	orbctl start
 	$(compose) up -d --wait
@@ -46,3 +55,15 @@ check:
 
 down:
 	$(compose) down
+
+.PHONY: import-extraction extraction-workflow check-extraction-workflow
+import-extraction:
+	$(compose) exec -T n8n sh /project/n8n/import_extraction.sh
+
+workflow: extraction-workflow
+extraction-workflow:
+	python3 n8n/build_extraction.py
+
+check: check-extraction-workflow
+check-extraction-workflow:
+	python3 n8n/build_extraction.py --check
