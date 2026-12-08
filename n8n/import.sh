@@ -14,3 +14,7 @@ sh /project/n8n/import_extraction.sh
 n8n import:workflow --input=/project/n8n/workflows/reference-replay.json
 n8n import:workflow --input=/project/n8n/workflows/chair-review.json
 n8n import:workflow --input=/project/n8n/workflows/recording-intake.json
+n8n import:workflow --input=/project/n8n/workflows/delivery-handoff.json
+n8n import:workflow --input=/project/n8n/workflows/meeting-pipeline.json
+n8n import:workflow --input=/project/n8n/workflows/recording-pipeline.json
+n8n import:workflow --input=/project/n8n/workflows/integrated-recording-form.json

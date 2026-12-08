@@ -1,0 +1,310 @@
+{
+  "id": "PostMeetingPipeline",
+  "name": "Post-meeting · Process normalized transcript",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "nodes": [
+    {
+      "id": "receive",
+      "name": "Receive normalized transcript",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "capture",
+      "name": "Capture configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const input = $input.first().json; if (!input.transcript || !input.team_id || !input.channel_id || !input.assignable_users) throw new Error('Missing trusted integration configuration'); return [{json: {...input, processing_started_at: new Date().toISOString()}}];"
+      }
+    },
+    {
+      "id": "transcript",
+      "name": "Store transcript",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.store_transcript($1::jsonb) AS transcript",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.transcript)] }}"
+        }
+      }
+    },
+    {
+      "id": "extract_input",
+      "name": "Prepare extraction input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const t = $('Capture configuration').first().json.transcript; return [{json: {meeting_id: t.meeting_id, part_id: t.part_id}}];"
+      }
+    },
+    {
+      "id": "extract",
+      "name": "Extract commitments",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": "PostMeetingExtraction",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "resolution_input",
+      "name": "Prepare resolution input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{json: {...$input.first().json, assignable_users: $('Capture configuration').first().json.assignable_users}}];"
+      }
+    },
+    {
+      "id": "resolve",
+      "name": "Resolve candidates",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": "PostMeetingResolution",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "save",
+      "name": "Store resolution",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.store_resolution($1, $2, $3::jsonb, $4::jsonb) AS stored",
+        "options": {
+          "queryReplacement": "={{ [$json.meeting.meeting_id, $json.meeting.part_id, JSON.stringify($json.actions), JSON.stringify($json.meeting.decisions)] }}"
+        }
+      }
+    },
+    {
+      "id": "delivery_input",
+      "name": "Prepare delivery input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $('Capture configuration').first().json; return [{json: {meeting_id: c.transcript.meeting_id, team_id: c.team_id, channel_id: c.channel_id, assignable_users: c.assignable_users}}];"
+      }
+    },
+    {
+      "id": "delivery",
+      "name": "Reconcile delivery",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": "PostMeetingDeliveryHandoff",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "telemetry",
+      "name": "Record processing time",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2200,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH recorded AS (INSERT INTO meeting_app.processing_runs(meeting_id, part_id, started_at, completed_at) VALUES ($1, $2, $3::timestamptz, clock_timestamp()) RETURNING run_id) SELECT $4::jsonb AS delivery, run_id FROM recorded",
+        "options": {
+          "queryReplacement": "={{ [$('Capture configuration').first().json.transcript.meeting_id, $('Capture configuration').first().json.transcript.part_id, $('Capture configuration').first().json.processing_started_at, JSON.stringify($json.delivery)] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive normalized transcript": {
+      "main": [
+        [
+          {
+            "node": "Capture configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture configuration": {
+      "main": [
+        [
+          {
+            "node": "Store transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store transcript": {
+      "main": [
+        [
+          {
+            "node": "Prepare extraction input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare extraction input": {
+      "main": [
+        [
+          {
+            "node": "Extract commitments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract commitments": {
+      "main": [
+        [
+          {
+            "node": "Prepare resolution input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare resolution input": {
+      "main": [
+        [
+          {
+            "node": "Resolve candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve candidates": {
+      "main": [
+        [
+          {
+            "node": "Store resolution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store resolution": {
+      "main": [
+        [
+          {
+            "node": "Prepare delivery input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare delivery input": {
+      "main": [
+        [
+          {
+            "node": "Reconcile delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile delivery": {
+      "main": [
+        [
+          {
+            "node": "Record processing time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

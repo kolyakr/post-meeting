@@ -27,6 +27,14 @@ GRANT EXECUTE ON FUNCTION meeting_app.get_review(text, text, text, text),
 GRANT EXECUTE ON FUNCTION meeting_app.accept_upload(jsonb) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.record_intake_error(text, text, text) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.complete_intake(jsonb) TO meeting_writer;
+REVOKE ALL ON meeting_app.integration_settings FROM meeting_reader, meeting_writer;
+REVOKE ALL ON meeting_app.integration_meetings FROM meeting_reader, meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.integration_config() TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.active_delivery_meetings(text, text) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.delivery_evidence(uuid) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.sync_delivery(text, text, text, jsonb) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.store_resolution(text, text, jsonb, jsonb) TO meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.store_transcript(jsonb) TO meeting_writer;
 REVOKE ALL ON FUNCTION meeting_app.replay_fixture(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION meeting_app.replay_fixture(jsonb) TO meeting_writer;
 -- Linear delivery queue (004): the writer changes delivery state only through
