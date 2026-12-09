@@ -83,8 +83,7 @@ class HandoffTests(unittest.TestCase):
         delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
         description = self.linear.create_calls[0]['description']
         self.assertIn(self.payload['cues'][0]['text'], description)
-        self.assertIn(self.payload['cues'][2]['text'], description)
-        self.assertIn(str(self.payload['cues'][2]['start_ms']), description)
+        self.assertIn(f"**05:00**\n> {self.payload['cues'][2]['text']}", description)
 
     def test_invalid_stored_supporting_evidence_blocks_remote_create(self):
         replay(self.payload)
