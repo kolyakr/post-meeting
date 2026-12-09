@@ -164,6 +164,9 @@ class EndToEndRecoveryTests(RecoveryDatabase):
         self.assertEqual(linear_lost['linear'][0]['uuid'], first_uuid)
         self.assertIsNone(linear_lost['linear'][0]['url'])
         self.assertEqual(list(linear.issues), [first_uuid])
+        description = linear.create_calls[0]['description']
+        self.assertIn('**Source · 04:12**', description)
+        self.assertEqual(description.count(self.meeting['cues'][0]['text']), 1)
 
         confirmed = self.cycle(linear, slack)
         self.assertEqual(linear.find_calls, [first_uuid])
