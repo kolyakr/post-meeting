@@ -109,15 +109,32 @@ class LinearClient:
         raise LinearTimeout(f"create HTTP {status}: {_messages(errors) or 'outcome unknown'}")
 
 
-def issue_input(claim):
+def _timed_quote(cue, prefix=""):
+    hours, seconds = divmod(cue["start_ms"] // 1000, 3600)
+    minutes, seconds = divmod(seconds, 60)
+    timestamp = f"{minutes:02}:{seconds:02}"
+    if hours:
+        timestamp = f"{hours}:{timestamp}"
+    quote = "\n".join(f"> {line}" for line in cue["quote"].splitlines())
+    return f"**{prefix}{timestamp}**\n{quote}"
+
+
+def issue_input(claim, evidence=()):
     """Build IssueCreateInput from a claimed delivery, keeping the source evidence."""
+    description = [_timed_quote(claim, "Source · ")]
+    additional_quotes = [
+        _timed_quote(cue) for cue in evidence
+        if (cue["start_ms"], cue["quote"]) != (claim["start_ms"], claim["quote"])
+    ]
+    if additional_quotes:
+        description.extend(["**Supporting quotes**", *additional_quotes])
+    description.append(f'Transcript `{claim["meeting_id"]}/{claim["part_id"]}`')
     issue = {
         "id": claim["issue_uuid"],
         "teamId": claim["team_id"],
         "assigneeId": claim["assignee_id"],
         "title": claim["title"],
-        "description": (f'Source quote: "{claim["quote"]}" (cue at {claim["start_ms"]} ms, '
-                        f'{claim["meeting_id"]}/{claim["part_id"]})'),
+        "description": "\n\n".join(description),
     }
     if claim.get("due_on"):
         issue["dueDate"] = claim["due_on"]
@@ -158,7 +175,7 @@ class Queue:
             d=None if detail is None else " ".join(str(detail).split()))
 
 
-def run_once(client, worker_id, meeting_id=None, lease_seconds=30, db=None):
+def run_once(client, worker_id, meeting_id=None, lease_seconds=30, db=None, *, load_evidence=None):
     """Process at most one delivery. Returns None when nothing was claimable."""
     queue = Queue(db or _default_db, worker_id)
     claim = queue.claim(meeting_id, lease_seconds)
@@ -182,7 +199,8 @@ def run_once(client, worker_id, meeting_id=None, lease_seconds=30, db=None):
     if not queue.begin_create(reserved):
         return done("failed")
     try:
-        created = client.create_issue(issue_input(claim))
+        evidence = load_evidence(reserved) if load_evidence else ()
+        created = client.create_issue(issue_input(claim, evidence))
     except LinearRejected as error:
         # A worker whose lease expired may have created this UUID meanwhile,
         # and Linear refuses a second create with the same id.

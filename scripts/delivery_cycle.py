@@ -31,23 +31,9 @@ def _sync(meeting_id, config):
         'users=' + json.dumps(config['assignable_users'], ensure_ascii=False)))
 
 
-class EvidenceLinearClient:
-    """Attach database-reconstructed supporting cues before an issue create."""
-    def __init__(self, client):
-        self.client = client
-
-    def find_issue(self, issue_id):
-        return self.client.find_issue(issue_id)
-
-    def create_issue(self, issue):
-        evidence = json.loads(query("SELECT meeting_app.delivery_evidence(:'issue'::uuid);",
-                                    '-v', 'issue=' + issue['id']))
-        issue = dict(issue)
-        if evidence:
-            issue['description'] += '\n\nSupporting source cues:'
-            for cue in evidence:
-                issue['description'] += f"\n- {cue['cue_id']} at {cue['start_ms']} ms: {cue['quote']}"
-        return self.client.create_issue(issue)
+def _delivery_evidence(issue_id):
+    return json.loads(query("SELECT meeting_app.delivery_evidence(:'issue'::uuid);",
+                            '-v', 'issue=' + issue_id))
 
 
 def run_cycle(meeting_id, config, linear_client, slack_client, worker_id, max_actions=100, sync=_sync):
@@ -65,7 +51,8 @@ def run_cycle(meeting_id, config, linear_client, slack_client, worker_id, max_ac
     sync(meeting_id, config)
     deliveries = []
     for _ in range(max_actions):
-        outcome = linear_worker.run_once(EvidenceLinearClient(linear_client), worker_id, meeting_id=meeting_id, lease_seconds=60)
+        outcome = linear_worker.run_once(linear_client, worker_id, meeting_id=meeting_id,
+                                         lease_seconds=60, load_evidence=_delivery_evidence)
         if outcome is None:
             break
         deliveries.append(outcome)
