@@ -4,7 +4,7 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "executionTimeout": 300,
+    "executionTimeout": 900,
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none",
     "saveManualExecutions": false

@@ -143,7 +143,7 @@ class RecapPostingTest(unittest.TestCase):
                          (CHANNEL, result["ts"], "posted", 1))
         text = slack.text(row["ts"])
         for part in (mid, "Звітуємо щотижня.", "<https://linear.app/test/issue/FLY-6|FLY-6>",
-                     "2026-11-27", "Pending review: 1"):
+                     "до 27.11", "Чекає на тімліда: 1"):
             self.assertIn(part, text)
         self.assertEqual(outcomes(mid), ["posted"])
 
@@ -166,7 +166,7 @@ class RecapPostingTest(unittest.TestCase):
         self.assertEqual((result["status"], result["ts"]), ("posted", first))
         self.assertEqual(len(slack.posts), 1, "один підсумок на зустріч")
         self.assertEqual(len(slack.messages), 1)
-        self.assertIn("Pending review: 0", slack.text(first))
+        self.assertIn("Чекає на тімліда: 0", slack.text(first))
         self.assertIn("FLY-7", slack.text(first))
         self.assertEqual(recap(mid)["posted_revision"], 2)
         self.assertEqual(outcomes(mid), ["posted", "updated"])
@@ -238,7 +238,7 @@ class RecapRecoveryTest(unittest.TestCase):
         self.assertEqual((row["posted_revision"], row["revision"]), (1, 2))
         self.assertEqual(run(slack, mid)["status"], "posted")
         self.assertEqual((len(slack.posts), len(slack.messages)), (1, 1))
-        self.assertIn("Pending review: 0", slack.text(row["ts"]))
+        self.assertIn("Чекає на тімліда: 0", slack.text(row["ts"]))
         self.assertEqual(outcomes(mid), ["timeout", "found", "updated"])
 
     def test_queue_tables_change_only_through_functions(self):
@@ -262,7 +262,7 @@ class RecapRecoveryTest(unittest.TestCase):
         self.assertEqual(run(slack, mid)["status"], "uncertain")
         self.assertEqual(run(slack, mid)["status"], "posted")
         self.assertEqual((len(slack.posts), len(slack.updates)), (1, 2))
-        self.assertIn("Pending review: 0", slack.text(ts))
+        self.assertIn("Чекає на тімліда: 0", slack.text(ts))
         self.assertEqual(slack.finds, [], "відомий ts не потребує пошуку")
 
     def test_exhausted_attempts_end_as_failed(self):
@@ -327,7 +327,7 @@ class RecapOrderingTest(unittest.TestCase):
         self.assertEqual((row["posted_revision"], row["revision"], row["status"]), (1, 2, "queued"))
         ts = row["ts"]
         self.assertEqual(run(slack, mid)["status"], "posted")
-        self.assertIn("Pending review: 0", slack.text(ts))
+        self.assertIn("Чекає на тімліда: 0", slack.text(ts))
         self.assertEqual(recap(mid)["posted_revision"], 2)
 
     def test_stale_worker_cannot_leave_an_older_recap_in_place(self):
@@ -349,11 +349,11 @@ class RecapOrderingTest(unittest.TestCase):
 
         result = run(SlowSlack(), mid, worker="worker-a", lease_seconds=1)
         self.assertEqual(result["status"], "stale")
-        self.assertIn("Pending review: 2", stale["text"])
-        self.assertIn("Pending review: 2", slack.text(ts), "Slack на мить показує застаріле")
+        self.assertIn("Чекає на тімліда: 2", stale["text"])
+        self.assertIn("Чекає на тімліда: 2", slack.text(ts), "Slack на мить показує застаріле")
         self.assertEqual(recap(mid)["status"], "queued", "застаріле оновлення помічено")
         self.assertEqual(run(slack, mid, worker="worker-b")["status"], "posted")
-        self.assertIn("Pending review: 0", slack.text(ts))
+        self.assertIn("Чекає на тімліда: 0", slack.text(ts))
         row = recap(mid)
         self.assertEqual((row["posted_revision"], row["revision"], row["status"]), (3, 3, "posted"))
         self.assertIn("stale", outcomes(mid))
@@ -381,12 +381,18 @@ class SlackClientTest(unittest.TestCase):
     def client(self, transport):
         return slack_worker.SlackClient("xoxb-test", transport=transport)
 
+    def test_recap_names_the_person_and_the_task(self):
+        link = {"identifier": "FLY-6", "url": "https://linear.app/x", "due_on": "2026-11-27",
+                "owner": "Ігор", "description": "Надіслати акт"}
+        text = slack_worker.recap_text("m-1", {"decisions": [], "links": [link], "pending_reviews": 0})
+        self.assertIn("• *Ігор:* Надіслати акт <https://linear.app/x|FLY-6> до 27.11", text)
+
     def test_recap_text_escapes_slack_control_characters(self):
         text = slack_worker.recap_text("m-1", {
             "decisions": ["Ціна < 5% & без <!channel>"],
             "links": [{"identifier": "A&B", "url": "https://linear.app/x?a=1&b=2", "due_on": None}],
             "pending_reviews": 0})
-        self.assertIn("• Decision: Ціна &lt; 5% &amp; без &lt;!channel&gt;", text)
+        self.assertIn("• Ціна &lt; 5% &amp; без &lt;!channel&gt;", text)
         self.assertIn("<https://linear.app/x?a=1&amp;b=2|A&amp;B>", text)
         self.assertNotIn("<!channel>", text)
 

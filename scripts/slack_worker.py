@@ -138,12 +138,19 @@ def escape(text):
 
 
 def recap_text(meeting_id, content):
-    lines = [f"*Post-meeting recap* — `{escape(meeting_id)}`"]
-    lines += [f"• Decision: {escape(decision)}" for decision in content["decisions"]]
+    """Write the team's recap: who does what by when, then what was decided."""
+    lines = ["*Підсумок міту*"]
+    if content["links"]:
+        lines += ["", "*Завдання*"]
     for link in content["links"]:
-        due = f" (due {escape(link['due_on'])})" if link.get("due_on") else ""
-        lines.append(f"• Assigned: <{escape(link['url'])}|{escape(link['identifier'])}>{due}")
-    lines.append(f"• Pending review: {content['pending_reviews']}")
+        owner = f"*{escape(link['owner'])}:* " if link.get("owner") else ""
+        task = f"{escape(link['description'])} " if link.get("description") else ""
+        due = " до " + ".".join(reversed(escape(link["due_on"]).split("-")[1:])) if link.get("due_on") else ""
+        lines.append(f"• {owner}{task}<{escape(link['url'])}|{escape(link['identifier'])}>{due}")
+    if content["decisions"]:
+        lines += ["", "*Рішення*"]
+    lines += [f"• {escape(decision)}" for decision in content["decisions"]]
+    lines += ["", f"*Чекає на тімліда: {content['pending_reviews']}*", f"`{escape(meeting_id)}`"]
     return "\n".join(lines)
 
 

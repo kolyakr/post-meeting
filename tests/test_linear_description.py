@@ -42,7 +42,8 @@ class LinearDescriptionTests(unittest.TestCase):
         task = dict(self.claim, id="missing-documents", owner_id="olena", description=self.claim["title"])
         preview = {"meeting_id": self.claim["meeting_id"], "part_id": self.claim["part_id"],
                    "tasks": [task], "decisions": [], "pending_reviews": 0}
-        source = "const $json = " + json.dumps({"preview": preview}) + ";\n"
+        config = {"team_id": "team", "channel_id": "channel", "assignable_users": {"olena": "assignee"}}
+        source = "const $json = " + json.dumps({"preview": preview, "config": config}) + ";\n"
         source += "const output = (() => {\n" + node["parameters"]["jsCode"] + "\n})();\n"
         source += "process.stdout.write(output[0].json.create_request.variables.input.description);"
         result = subprocess.run(["node"], input=source, check=True, capture_output=True,

@@ -23,7 +23,7 @@ def admin(statement, **variables):
     options = []
     for key, value in variables.items():
         options += ['-v', f'{key}={value}']
-    return subprocess.run(['docker', '--context', 'orbstack', 'compose', 'exec', '-T', 'postgres',
+    return subprocess.run(['docker', 'compose', 'exec', '-T', 'postgres',
                            'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'meetings', *options],
                           input=statement, text=True, capture_output=True, check=True).stdout.strip()
 

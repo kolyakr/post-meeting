@@ -2,5 +2,6 @@
 !scripts/
 !scripts/intake.py
 !scripts/intake_service.py
+!scripts/voices.py
 !n8n/
 !n8n/intake.Dockerfile

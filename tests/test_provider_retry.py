@@ -105,6 +105,97 @@ class ProviderRetryPolicyTests(unittest.TestCase):
         self.assertNotIn('SLACK_BOT_TOKEN', json.dumps(workflow))
 
 
+class LongTranscriptTests(unittest.TestCase):
+    def run_parts(self, meeting, responses, max_attempts=3):
+        """Run the exported nodes over the retry loop and capture every provider request."""
+        nodes = {node['name']: node['parameters'] for node in extraction_workflow()['nodes']}
+        runner = """
+const args = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const item = json => ({first: () => ({json})});
+const prepare = new Function('$input', '$', args.prepare);
+const evaluate = new Function('$input', '$', '$runIndex', args.evaluate);
+const prepared = prepare(item({meeting: args.meeting}), () => item({max_attempts: args.max_attempts}))[0].json;
+const waits = [], requests = [prepared.request];
+const lookup = name => name === 'Prepare extraction' ? item(prepared)
+  : {first: (branch, run) => ({json: waits[run]})};
+for (const [i, response] of args.responses.entries()) {
+  const [{json}] = evaluate(item(response), lookup, i);
+  if (json.status !== 'retry') {
+    process.stdout.write(JSON.stringify({outcome: json, waits: waits.map(w => w.wait_seconds), requests}));
+    process.exit(0);
+  }
+  waits.push(json);
+  requests.push(json.request);
+}
+throw new Error('Fixture ended before terminal outcome');
+"""
+        result = subprocess.run(['node', '-e', runner], text=True, encoding='utf-8', capture_output=True,
+                                input=json.dumps({'prepare': nodes['Prepare extraction']['jsCode'],
+                                                  'evaluate': nodes['Validate evidence']['jsCode'],
+                                                  'meeting': meeting, 'responses': responses,
+                                                  'max_attempts': max_attempts}))
+        if result.returncode:
+            raise AssertionError(result.stderr)
+        run = json.loads(result.stdout)
+        run['sources'] = [json.loads(request['messages'][1]['content']) for request in run['requests']]
+        return run
+
+    def long_meeting(self):
+        meeting = transcript()
+        speaker = meeting['cues'][0]['speaker']
+        meeting['cues'] = [{'id': str(i), 'start_ms': i * 1000, 'end_ms': i * 1000 + 900, 'speaker': speaker,
+                            'text': f'Я надішлю акт номер {i} завтра. ' + 'Довга розмова. ' * 10} for i in range(1, 66)]
+        return meeting
+
+    @staticmethod
+    def response(cue_id, action_id='a1', reset='7.2s', **extra):
+        action = {'id': action_id, 'description': 'Надіслати акт', 'cue_id': cue_id, 'owner_wording': 'Я',
+                  'deadline_wording': 'завтра', **extra}
+        content = json.dumps({'actions': [action], 'decisions': [{'cue_id': cue_id, 'text': 'Рішення ' + cue_id}]})
+        return {'statusCode': 200, 'headers': {'x-ratelimit-reset-tokens': reset},
+                'body': json.dumps({'choices': [{'message': {'content': content}}]})}
+
+    def test_short_transcript_stays_one_unchanged_request(self):
+        meeting = transcript()
+        run = self.run_parts(meeting, [self.response(meeting['cues'][0]['id'])])
+        self.assertEqual(run['waits'], [])
+        self.assertEqual(run['sources'][0]['cues'], meeting['cues'])
+        self.assertNotIn('reasoning_effort', run['requests'][0])
+        self.assertEqual(run['outcome']['attempts'], 1)
+
+    def test_long_transcript_covers_every_cue_once_and_merges_results(self):
+        meeting = self.long_meeting()
+        limit = [dict(RESPONSES['rate_limit'])]
+        run = self.run_parts(meeting, [self.response('1')] + limit + [
+            self.response('60', reset='1m2.5s'), self.response('60', 'b1')])
+        parts = [run['sources'][0], run['sources'][1], run['sources'][3]]
+        self.assertEqual(run['sources'][1], run['sources'][2])  # a refused part is sent again, not skipped
+        self.assertEqual([c['id'] for part in parts for c in part['cues']], [c['id'] for c in meeting['cues']])
+        self.assertEqual(run['waits'], [8, 2, 60])
+        self.assertEqual(run['outcome']['attempts'], 2)
+        actions = run['outcome']['result']['actions']
+        self.assertEqual([a['id'] for a in actions], ['a1', 'part2-a1', 'b1'])
+        self.assertEqual(len(run['outcome']['result']['decisions']), 3)
+        self.assertEqual([a['id'] for a in parts[2]['earlier']['actions']], ['a1', 'part2-a1'])
+
+    def test_later_part_can_correct_an_earlier_action(self):
+        run = self.run_parts(self.long_meeting(), [self.response('1'), self.response('59', 'b', supersedes='a1'),
+                                                   self.response('60', 'c')])
+        self.assertEqual(run['outcome']['result']['actions'][1]['supersedes'], 'a1')
+
+    def test_invalid_later_part_never_returns_partial_candidates(self):
+        run = self.run_parts(self.long_meeting(), [self.response('1')] + [self.response('999', 'b')] * 2, max_attempts=2)
+        self.assertEqual(run['outcome'], {'status': 'failed', 'attempts': 2, 'error_code': 'invalid_output'})
+
+    def test_malformed_later_part_is_requested_again(self):
+        malformed = {'statusCode': 400, 'headers': {}, 'body': '{"error":{"code":"json_validate_failed"}}'}
+        run = self.run_parts(self.long_meeting(), [self.response('1'), self.response('999', 'b'), malformed,
+                                                   self.response('59', 'b'), self.response('60', 'c')])
+        self.assertEqual(run['sources'][1], run['sources'][2])
+        self.assertEqual(run['sources'][1], run['sources'][3])
+        self.assertEqual([a['id'] for a in run['outcome']['result']['actions']], ['a1', 'b', 'c'])
+
+
 class ProviderRetryDatabaseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

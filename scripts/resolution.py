@@ -31,6 +31,8 @@ def _due(wording, local_date):
         return None, True
     word = _normal(wording)
     word = re.sub(r"^(до|у|в|на)\s+", "", word)
+    # Whisper sometimes leaves out the apostrophe in "п'ятниці".
+    word = re.sub(r"^пятниц", "п'ятниц", word)
     if word in ("сьогодні", "today", "сьогодні до вечора"):
         return local_date.isoformat(), True
     if word in ("завтра", "tomorrow"):

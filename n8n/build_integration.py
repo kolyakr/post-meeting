@@ -80,7 +80,7 @@ pipeline_nodes = [
     code('result', 'Return processing result', [3080, 0], 'return [{json: $input.first().json.delivery}];'),
 ]
 pipeline = {'id': 'PostMeetingPipeline', 'name': 'Post-meeting · Process normalized transcript', 'active': False,
-            'settings': {'executionOrder': 'v1', 'executionTimeout': 300,
+            'settings': {'executionOrder': 'v1', 'executionTimeout': 900,
                          'saveDataSuccessExecution': 'none', 'saveDataErrorExecution': 'none',
                          'saveManualExecutions': False}, 'nodes': pipeline_nodes, 'connections': {}}
 pipeline_routes = {
@@ -139,7 +139,84 @@ integrated_form = {'id': 'PostMeetingIntegratedRecordingForm', 'name': 'Post-mee
 for source, target in zip(form_nodes, form_nodes[1:]):
     integrated_form['connections'][source['name']] = {'main': [[{'node': target['name'], 'type': 'main', 'index': 0}]]}
 
-outputs = {OUTPUT: workflow, ROOT / 'n8n/workflows/meeting-pipeline.json': pipeline,
+SLACK = {'httpHeaderAuth': {'id': 'PostMeetingSlack', 'name': 'Post-meeting Slack bot'}}
+
+
+def slack(node_id, name, position, method, url, extra, **node):
+    return {'id': node_id, 'name': name, 'type': 'n8n-nodes-base.httpRequest', 'typeVersion': 4.2,
+            'position': position, 'credentials': SLACK, **node,
+            'parameters': {'method': method, 'url': url, 'authentication': 'genericCredentialType',
+                           'genericAuthType': 'httpHeaderAuth', **extra}}
+
+
+def thread_reply(node_id, name, position, text, **node):
+    body = ("={{ JSON.stringify({channel: $('Find recordings').first().json.channel, "
+            "thread_ts: $('Claim recording').first().json.claim.ts, text: '" + text + "'}) }}")
+    return slack(node_id, name, position, 'POST', 'https://slack.com/api/chat.postMessage',
+                 {'sendBody': True, 'contentType': 'raw', 'rawContentType': 'application/json; charset=utf-8',
+                  'body': body, 'options': {'timeout': 30000}}, onError='continueRegularOutput', **node)
+
+
+def source(name):
+    return (ROOT / 'n8n' / name).read_text(encoding='utf-8')
+
+
+def finish(node_id, name, position, succeeded):
+    return pg(node_id, name, position, f'SELECT meeting_app.finish_slack_recording($1, $2, {succeeded}) AS claim',
+              "={{ [$('Find recordings').first().json.channel, $('Claim recording').first().json.claim.ts] }}")
+
+
+ON_ERROR = {'onError': 'continueErrorOutput'}
+slack_nodes = [
+    {'id': 'schedule', 'name': 'Every minute', 'type': 'n8n-nodes-base.scheduleTrigger', 'typeVersion': 1.2,
+     'position': [0, 0], 'parameters': {'rule': {'interval': [{'field': 'minutes', 'minutesInterval': 1}]}}},
+    pg('config', 'Load delivery configuration', [220, 0],
+       'SELECT meeting_app.integration_config() AS config', '={{ [] }}'),
+    slack('history', 'Read channel', [440, 0], 'GET', 'https://slack.com/api/conversations.history',
+          {'sendQuery': True, 'queryParameters': {'parameters': [
+              {'name': 'channel', 'value': '={{ $json.config.channel_id }}'},
+              {'name': 'oldest', 'value': '={{ String(Math.floor(Date.now() / 1000) - 86400) }}'},
+              {'name': 'limit', 'value': '200'}]}, 'options': {'timeout': 30000}}),
+    code('find', 'Find recordings', [660, 0], source('slack_recordings.js')),
+    pg('claim', 'Claim recording', [880, 0], 'SELECT meeting_app.claim_slack_recording($1, $2::jsonb) AS claim',
+       '={{ [$json.channel, JSON.stringify($json.recordings.map(r => r.ts))] }}'),
+    {**code('files', 'Select files', [1100, 0], source('slack_files.js')), **ON_ERROR},
+    slack('download', 'Download files', [1320, 0], 'GET', '={{ $json.url }}',
+          {'options': {'timeout': 300000, 'response': {'response': {'responseFormat': 'file'}}}}, **ON_ERROR),
+    {**code('prepare', 'Prepare recording', [1540, 0], source('slack_prepare.js')), **ON_ERROR},
+    condition('first', 'First attempt?', [1540, -220], "={{ String($json.attempt) }}", '1'),
+    thread_reply('confirm', 'Confirm in thread', [1760, -220],
+                 'Отримав запис, обробляю. Підсумок з’явиться в цьому каналі.', executeOnce=True),
+    {**call('process', 'Process recording', [1760, 0], 'PostMeetingRecordingPipeline'), **ON_ERROR},
+    finish('done', 'Mark completed', [1980, 0], 'true'),
+    {**finish('failed', 'Mark failed', [1980, 240], 'false'), 'executeOnce': True},
+    condition('final', 'No attempts left?', [2200, 240], '={{ String($json.claim.final) }}', 'true'),
+    thread_reply('report', 'Report problem', [2420, 240],
+                 'Не вдалося обробити запис. Спробуйте надіслати його ще раз або завантажити через форму.'),
+]
+slack_intake = {'id': 'PostMeetingSlackIntake', 'name': 'Post-meeting · Slack recording', 'active': False,
+                'settings': {'executionOrder': 'v1', 'saveDataSuccessExecution': 'none', 'saveDataErrorExecution': 'none',
+                             'saveManualExecutions': False}, 'nodes': slack_nodes, 'connections': {}}
+slack_routes = {
+    'Every minute': [['Load delivery configuration']],
+    'Load delivery configuration': [['Read channel']],
+    'Read channel': [['Find recordings']],
+    'Find recordings': [['Claim recording']],
+    'Claim recording': [['Select files']],
+    'Select files': [['First attempt?', 'Download files'], ['Mark failed']],
+    'First attempt?': [['Confirm in thread']],
+    'Download files': [['Prepare recording'], ['Mark failed']],
+    'Prepare recording': [['Process recording'], ['Mark failed']],
+    'Process recording': [['Mark completed'], ['Mark failed']],
+    'Mark failed': [['No attempts left?']],
+    'No attempts left?': [['Report problem']],
+}
+for name, branches in slack_routes.items():
+    slack_intake['connections'][name] = {'main': [[{'node': target, 'type': 'main', 'index': 0} for target in branch]
+                                                  for branch in branches]}
+
+outputs = {OUTPUT: workflow, ROOT / 'n8n/workflows/slack-recording.json': slack_intake,
+           ROOT / 'n8n/workflows/meeting-pipeline.json': pipeline,
            ROOT / 'n8n/workflows/recording-pipeline.json': recording_pipeline,
            ROOT / 'n8n/workflows/integrated-recording-form.json': integrated_form}
 parser = argparse.ArgumentParser(description=__doc__)

@@ -1,18 +1,48 @@
 {
   "uid": "post-meeting-overview",
-  "title": "Post-meeting overview",
+  "title": "Post-meeting: від розмови до задач",
   "schemaVersion": 41,
-  "version": 1,
+  "version": 2,
+  "style": "dark",
+  "editable": false,
+  "graphTooltip": 0,
+  "refresh": "10s",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "meeting",
+        "label": "Міт",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "meetings"
+        },
+        "refresh": 1,
+        "sort": 0,
+        "hide": 0,
+        "query": "SELECT to_char(started_at AT TIME ZONE timezone, 'DD.MM.YYYY HH24:MI') AS __text, meeting_id AS __value FROM meeting_app.meetings ORDER BY started_at DESC",
+        "definition": "SELECT to_char(started_at AT TIME ZONE timezone, 'DD.MM.YYYY HH24:MI') AS __text, meeting_id AS __value FROM meeting_app.meetings ORDER BY started_at DESC"
+      }
+    ]
+  },
   "panels": [
     {
       "id": 1,
-      "title": "Average processing time",
+      "title": "Тривалість міту",
+      "description": "",
       "type": "stat",
       "gridPos": {
-        "h": 8,
-        "w": 8,
         "x": 0,
-        "y": 0
+        "y": 0,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "postgres",
@@ -20,19 +50,32 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "suffix: хв",
+          "noValue": "–",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
         },
         "overrides": []
       },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT avg(processing_seconds) AS value FROM meeting_app.meeting_telemetry"
-        }
-      ],
       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "text": {
+          "valueSize": 58
+        },
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -40,17 +83,30 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT max(end_ms) / 60000.0 AS value FROM meeting_app.cues WHERE meeting_id = '$meeting'",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
     },
     {
       "id": 2,
-      "title": "Pending reviews",
+      "title": "Знайдено завдань",
+      "description": "",
       "type": "stat",
       "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 0
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "postgres",
@@ -58,19 +114,31 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "none",
+          "noValue": "–",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#338ced",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT sum(pending_reviews) AS value FROM meeting_app.meeting_telemetry"
-        }
-      ],
       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "text": {
+          "valueSize": 58
+        },
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -78,17 +146,30 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS value FROM meeting_app.actions WHERE meeting_id = '$meeting'",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
     },
     {
       "id": 3,
-      "title": "Delivery failures",
+      "title": "Зафіксовано рішень",
+      "description": "",
       "type": "stat",
       "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 0
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "postgres",
@@ -96,19 +177,31 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "none",
+          "noValue": "–",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#e76624",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
-      "targets": [
-        {
-          "refId": "A",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "SELECT sum(delivery_failures) AS value FROM meeting_app.meeting_telemetry"
-        }
-      ],
       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "text": {
+          "valueSize": 58
+        },
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -116,7 +209,630 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS value FROM meeting_app.decisions WHERE meeting_id = '$meeting'",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Чекає на тімліда",
+      "description": "Завдання без чіткого власника чи строку",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "meetings"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "–",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "text": {
+          "valueSize": 58
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT sum(pending_reviews) AS value FROM meeting_app.meeting_telemetry WHERE meeting_id = '$meeting'",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Збої доставки",
+      "description": "Linear і Slack разом",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "meetings"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "–",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "text": {
+          "valueSize": 58
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT sum(delivery_failures) AS value FROM meeting_app.meeting_telemetry WHERE meeting_id = '$meeting'",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Час обробки",
+      "description": "Від готової розшифровки до збереженого результату",
+      "type": "stat",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "meetings"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: с",
+          "noValue": "–",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "text": {
+          "valueSize": 58
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT avg(processing_seconds) AS value FROM meeting_app.meeting_telemetry WHERE meeting_id = '$meeting'",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Домовленості міту",
+      "description": "",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 14,
+        "h": 22
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "meetings"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Час"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Хто"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "До"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Стан"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "У Linear": {
+                        "color": "#0aac23",
+                        "index": 0,
+                        "text": "У Linear"
+                      },
+                      "Перевіряє тімлід": {
+                        "color": "#fbb315",
+                        "index": 1,
+                        "text": "Перевіряє тімлід"
+                      },
+                      "У черзі": {
+                        "color": "#338ced",
+                        "index": 2,
+                        "text": "У черзі"
+                      },
+                      "Збій": {
+                        "color": "#dc3c3d",
+                        "index": 3,
+                        "text": "Збій"
+                      },
+                      "Відхилено": {
+                        "color": "#6e7681",
+                        "index": 4,
+                        "text": "Відхилено"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Задача"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Відкрити в Linear",
+                    "url": "${__data.fields.url}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "url"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(make_interval(secs => c.start_ms / 1000), 'MI:SS') AS \"Час\", upper(left(a.description, 1)) || substr(a.description, 2) AS \"Завдання\",\n COALESCE((SELECT CASE jsonb_typeof(p.fixture_snapshot->'roster'->a.owner_id) WHEN 'string'\n THEN p.fixture_snapshot->'roster'->>a.owner_id ELSE p.fixture_snapshot->'roster'->a.owner_id->>'name' END\n FROM meeting_app.transcript_parts p WHERE p.meeting_id = a.meeting_id AND p.part_id = a.part_id), 'Не визначено') AS \"Хто\", COALESCE(to_char(a.due_on, 'DD.MM'), '–') AS \"До\", CASE WHEN a.status = 'needs_review' THEN 'Перевіряє тімлід' WHEN a.status = 'dismissed' THEN 'Відхилено'\n WHEN d.status = 'delivered' THEN 'У Linear' WHEN d.status = 'failed' THEN 'Збій' ELSE 'У черзі' END AS \"Стан\",\n COALESCE(d.issue_identifier, '') AS \"Задача\", d.issue_url AS \"url\"\n FROM meeting_app.actions a LEFT JOIN meeting_app.linear_deliveries d USING (meeting_id, part_id, action_id) JOIN meeting_app.cues c USING (meeting_id, part_id, cue_id) WHERE a.meeting_id = '$meeting' ORDER BY c.start_ms",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Навантаження на людей",
+      "description": "",
+      "type": "barchart",
+      "gridPos": {
+        "x": 14,
+        "y": 4,
+        "w": 10,
+        "h": 6
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "meetings"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0,
+            "axisGridShow": false
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "У Linear"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "У черзі"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Перевіряє тімлід"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#fbb315"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "normal",
+        "barWidth": 0.6,
+        "barRadius": 0.15,
+        "showValue": "never",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xField": "Хто"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT person AS \"Хто\", count(*) FILTER (WHERE state = 'У Linear') AS \"У Linear\",\n count(*) FILTER (WHERE state = 'У черзі') AS \"У черзі\", count(*) FILTER (WHERE state = 'Перевіряє тімлід') AS \"Перевіряє тімлід\"\n FROM (SELECT COALESCE((SELECT CASE jsonb_typeof(p.fixture_snapshot->'roster'->a.owner_id) WHEN 'string'\n THEN p.fixture_snapshot->'roster'->>a.owner_id ELSE p.fixture_snapshot->'roster'->a.owner_id->>'name' END\n FROM meeting_app.transcript_parts p WHERE p.meeting_id = a.meeting_id AND p.part_id = a.part_id), 'Не визначено') AS person, CASE WHEN a.status = 'needs_review' THEN 'Перевіряє тімлід' WHEN a.status = 'dismissed' THEN 'Відхилено'\n WHEN d.status = 'delivered' THEN 'У Linear' WHEN d.status = 'failed' THEN 'Збій' ELSE 'У черзі' END AS state FROM meeting_app.actions a LEFT JOIN meeting_app.linear_deliveries d USING (meeting_id, part_id, action_id) WHERE a.meeting_id = '$meeting') s\n GROUP BY person ORDER BY (person = 'Не визначено'), count(*) DESC",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Коли звучали домовленості",
+      "description": "",
+      "type": "barchart",
+      "gridPos": {
+        "x": 14,
+        "y": 10,
+        "w": 10,
+        "h": 5
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "meetings"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0,
+            "axisGridShow": false
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Завдання"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Рішення"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "stacking": "none",
+        "barWidth": 0.85,
+        "groupWidth": 0.6,
+        "barRadius": 0.15,
+        "showValue": "never",
+        "xField": "Хвилина",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT b || '–' || (b + 5) || ' хв' AS \"Хвилина\",\n (SELECT count(*) FROM meeting_app.actions a JOIN meeting_app.cues c USING (meeting_id, part_id, cue_id) WHERE a.meeting_id = '$meeting' AND c.start_ms / 300000 = b / 5) AS \"Завдання\",\n (SELECT count(*) FROM meeting_app.decisions a JOIN meeting_app.cues c USING (meeting_id, part_id, cue_id) WHERE a.meeting_id = '$meeting' AND c.start_ms / 300000 = b / 5) AS \"Рішення\"\n FROM generate_series(0, (SELECT max(start_ms) / 60000 FROM meeting_app.cues WHERE meeting_id = '$meeting'), 5) b ORDER BY b",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Рішення",
+      "description": "",
+      "type": "table",
+      "gridPos": {
+        "x": 14,
+        "y": 15,
+        "w": 10,
+        "h": 11
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "meetings"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Час"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(make_interval(secs => c.start_ms / 1000), 'MI:SS') AS \"Час\", upper(left(decision_text, 1)) || substr(decision_text, 2) AS \"Рішення\"\n FROM meeting_app.decisions x JOIN meeting_app.cues c USING (meeting_id, part_id, cue_id) WHERE x.meeting_id = '$meeting' ORDER BY c.start_ms",
+          "datasource": {
+            "type": "postgres",
+            "uid": "meetings"
+          }
+        }
+      ]
     }
   ]
 }

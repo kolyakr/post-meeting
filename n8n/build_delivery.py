@@ -11,13 +11,10 @@ from fixture import reference_payload
 output = ROOT / "n8n/workflows/delivery-sandbox.json"
 fixture = reference_payload()
 
-# Sandbox delivery configuration. Roster IDs are local fixture identifiers and
-# must be mapped to real Linear users here. Reserved issue IDs are stable uuid4
-# values so a repeated run reconciles instead of duplicating.
-LINEAR_TEAM_ID = "0e2f8461-bb51-4188-ba2f-a01c11597e41"  # sandbox (FLY)
-LINEAR_USERS = {"olena": "b61ce1ef-049a-46cb-90e2-99a2f686b600"}  # Yukz
+# The team, channel, and Linear users come from the stored integration settings
+# (make configure). Reserved issue IDs are stable uuid4 values so a repeated run
+# reconciles instead of duplicating.
 RESERVED_ISSUE_IDS = {"missing-documents": "e1204e8d-a96b-4f91-bcbf-ec6ce5ad2508"}
-SLACK_CHANNEL_ID = "C0CNRTHMGLB"  # #post-meeting-test (private)
 
 LINEAR_MUTATION = (
     "mutation($input: IssueCreateInput!) {"
@@ -30,13 +27,8 @@ LINEAR_FIND = (
 prepare_js = (
     "const preview = $json.preview;\n"
     "const task = preview.tasks[0];\n"
-    "const cfg = " + json.dumps({
-        "team": LINEAR_TEAM_ID,
-        "users": LINEAR_USERS,
-        "reserved": RESERVED_ISSUE_IDS,
-        "channel": SLACK_CHANNEL_ID,
-    }) + ";\n"
-    "const issueId = cfg.reserved[task.id];\n"
+    "const cfg = $json.config;\n"
+    "const issueId = " + json.dumps(RESERVED_ISSUE_IDS) + "[task.id];\n"
     "if (!issueId) { throw new Error('No reserved Linear issue id for ' + task.id); }\n"
     "const seconds = Math.floor(task.start_ms / 1000);\n"
     "const hours = Math.floor(seconds / 3600);\n"
@@ -46,9 +38,9 @@ prepare_js = (
     "const quote = task.quote.split(/\\r?\\n/).map(line => '> ' + line).join('\\n');\n"
     "const issue = {\n"
     "  id: issueId,\n"
-    "  teamId: cfg.team,\n"
+    "  teamId: cfg.team_id,\n"
     "  title: task.description,\n"
-    "  assigneeId: cfg.users[task.owner_id],\n"
+    "  assigneeId: cfg.assignable_users[task.owner_id],\n"
     "  dueDate: task.due_on,\n"
     "  description: '**Source · ' + timestamp + '**\\n' + quote +\n"
     "    '\\n\\nTranscript `' + preview.meeting_id + '/' + preview.part_id + '`'\n"
@@ -58,7 +50,7 @@ prepare_js = (
     "  find_request: { query: " + json.dumps(LINEAR_FIND) + ", variables: { id: issueId } },\n"
     "  create_request: { query: " + json.dumps(LINEAR_MUTATION) + ", variables: { input: issue } },\n"
     "  issue_id: issueId,\n"
-    "  channel: cfg.channel,\n"
+    "  channel: cfg.channel_id,\n"
     "  recap_prefix: '*Post-meeting recap* — `' + preview.meeting_id + '`\\n' + decisions + '\\n',\n"
     "  pending_reviews: preview.pending_reviews\n"
     "} }];\n"
@@ -122,7 +114,8 @@ workflow = {
          "typeVersion": 2.6, "position": [480, 0],
          "credentials": {"postgres": {"id": "PostMeetingDb", "name": "Post-meeting database"}},
          "parameters": {"operation": "executeQuery",
-                        "query": "SELECT meeting_app.replay_fixture($1::jsonb) AS preview",
+                        "query": "SELECT meeting_app.replay_fixture($1::jsonb) AS preview, "
+                                 "meeting_app.integration_config() AS config",
                         "options": {"queryReplacement": "={{ [JSON.stringify($json)] }}"}}},
         {"id": "prepare", "name": "Prepare delivery", "type": "n8n-nodes-base.code",
          "typeVersion": 2, "position": [720, 0],

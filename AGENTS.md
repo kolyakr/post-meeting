@@ -2,26 +2,22 @@
 
 ## Project and current state
 
-This project turns meeting commitments into assigned work. The planned flow is
-a per-speaker meeting recording or a local WebVTT fixture → n8n intake → Groq
-Whisper transcription into named-speaker WebVTT → Groq extraction → owner and
-deadline resolution → chair review when needed → Linear issues and one Slack
-recap. PostgreSQL stores the evidence and delivery state. Grafana reads
-workflow data for monitoring.
+This project turns meeting commitments into assigned work:
 
-Zoom was dropped as the live source because its transcript event needs a paid
-account tier. The demo records a Discord call with a multitrack recorder such
-as Craig, which saves one audio file per speaker. The speaker label comes from
-the track, so Whisper needs no speaker detection. Every source must produce the
-same v1 named-speaker WebVTT, so later stages never depend on the platform. A
-Google Meet adapter is optional and only possible on an edition that includes
-Meet transcripts.
+1. A recording posted in Slack, or tracks uploaded through the n8n form, enters n8n.
+2. Groq Whisper transcribes it. The intake service names the speaker of each phrase
+   from the track or from a consented voice sample in `voices/`. A phrase without a
+   clear match stays `unknown`.
+3. Groq extracts commitments and decisions. A long transcript is sent in parts.
+4. The resolution service finds the owner and due date. Unclear items wait for the
+   chair, called "тімлід" in user-facing text.
+5. The delivery worker creates Linear issues and one Slack recap per meeting.
 
-The current baseline is a local replay of a fictional Ukrainian accounting
-meeting with fixed extraction results. Both the CLI and the manual n8n workflow
-call the same PostgreSQL function and return a JSON preview. Live intake, model
-extraction, chair review, and remote publishing are staged in the issue backlog.
-Check the linked issue before treating a planned integration as available.
+PostgreSQL stores the evidence and delivery state. Grafana reads it for monitoring.
+Every input produces the same v1 named-speaker WebVTT, so later stages never depend
+on the source. Milestones 1 to 4 are complete. `README.md` explains the setup in
+Ukrainian. The local replay of a fictional accounting meeting needs no provider keys
+and remains the quickest check of the database and n8n.
 
 ## Work from GitHub issues
 
@@ -41,18 +37,22 @@ independent components while a live integration is pending.
 
 ## Run and verify locally
 
-Use Python 3.9+, Make, Docker Compose, and OrbStack on macOS. Run commands from
-the repository root. Keep the project's Docker commands on the explicit
-`orbstack` context so they use the intended local stack.
+Use Python 3.9+, Make, and Docker Compose. Run commands from the repository root.
+They use the active Docker context, so check `docker context show` first.
 
 | Command | Purpose |
 | --- | --- |
-| `make up` | Generate local credentials if needed, start the stack, apply SQL, and import the n8n workflow |
+| `make up` | Generate local credentials if needed, start the stack, apply SQL, and import the workflows |
+| `make check` | Check that every workflow export is current, replay twice, and verify preview content and database counts |
+| `make test` | Run all tests; database tests need the running stack, voice tests need numpy |
 | `make replay` | Print the reference meeting's JSON preview |
-| `make check` | Check that the workflow export is current, replay twice, and verify preview content and database counts |
-| `make workflow` | Regenerate the importable n8n JSON after changing its builder or fixture |
+| `make workflow` | Regenerate the importable n8n JSON after changing a builder or fixture |
 | `make migrate` | Apply the schema and grants to the running project database |
-| `make import` | Import the exported workflow and its local database credential into the running n8n instance |
+| `make import` | Import the workflows and their local credentials into n8n; this unpublishes them |
+| `make publish` | Publish the workflows and restart n8n and the intake service |
+| `make configure` | Store the Linear and Slack destinations from the local `config.json` |
+| `make review-chair` | Let the n8n owner, or `REVIEW_CHAIR_ID`, decide unclear commitments |
+| `make delivery-start`, `make delivery-stop` | Start or stop publishing to Linear and Slack |
 | `make down` | Stop the stack while retaining its named volumes |
 
 n8n is at `http://localhost:15678`. Open **Post-meeting · Reference replay** to
@@ -69,10 +69,13 @@ because its n8n encryption key is needed to read stored credentials.
 - `scripts/fixture.py` builds the reference payload. `scripts/replay.py`
   calls `meeting_app.replay_fixture(jsonb)` and verifies the expected output.
 - `db/migrations/` owns schema and replay logic. `db/access.sql` owns database
-  access. Ensure any new migration is wired into the existing migration command.
-- `n8n/build_workflow.py` builds the reference export in `n8n/workflows/`.
-  Keep a builder and its regenerated workflow export together in the same change.
-  `n8n/import.sh` is the current import entry point.
+  access. `make migrate` applies every file in name order on each run, so keep
+  migrations repeatable.
+- `n8n/build_*.py` builds the exports in `n8n/workflows/`. Keep a builder and its
+  regenerated export together in the same change. `n8n/import.sh` imports them and
+  `n8n/publish.sh` publishes them.
+- `delivery-sandbox.json` and `recording-intake.json` check one stage at a time.
+  `make publish` leaves them unpublished.
 - `grafana/provisioning/` holds the local Grafana configuration.
 
 The v1 payload includes the meeting ID, transcript part ID, start time with UTC
@@ -115,7 +118,8 @@ JSON responses as test fixtures instead, so intake tests make no network calls.
    `Refs #8` for partial work so merging it leaves the issue open.
 4. Commit source code, runtime configuration, synthetic fixtures, and required
    workflow exports. Keep personal notes, reports, diagrams, screenshots, and
-   generated documents local. `AGENTS.md` is the shared Markdown exception.
+   generated documents local. `README.md` and `AGENTS.md` are the shared Markdown
+   exceptions.
    Keep `.env` and credentials out of commits.
 
 These commands start issue 8 from the current default branch.

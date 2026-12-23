@@ -20,13 +20,29 @@ if (!Number.isInteger(max_attempts) || max_attempts < 1 || max_attempts > 5) {
   throw new Error('Extraction max_attempts must be an integer between 1 and 5');
 }
 const source = {started_at: meeting.started_at, timezone: meeting.timezone, roster: meeting.roster, cues: meeting.cues};
-return [{json: {meeting, cached_result, max_attempts, request: {model: 'openai/gpt-oss-120b', temperature: 0,
+// The provider limits tokens per minute, so a long transcript is sent in consecutive parts.
+const part_limit = 6500;
+let parts = [meeting.cues];
+if (JSON.stringify(meeting.cues).length > part_limit) {
+  parts = [[]];
+  let size = 0;
+  for (const {id, speaker, text} of meeting.cues) {
+    const cue = {id, speaker, text};
+    const length = JSON.stringify(cue).length + 1;
+    if (size && size + length > part_limit) { parts.push([]); size = 0; }
+    parts.at(-1).push(cue);
+    size += length;
+  }
+}
+// Reasoning shares the answer's token allowance, so keep it short when parts must fit the limit.
+const allowance = parts.length > 1 ? {reasoning_effort: 'low', max_completion_tokens: 3000} : {};
+return [{json: {meeting, cached_result, max_attempts, parts, request: {model: 'openai/gpt-oss-120b', temperature: 0, ...allowance,
   response_format: {type: 'json_object'}, messages: [{role: 'system', content: PROMPT},
-  {role: 'user', content: JSON.stringify(source)}]}}}];
+  {role: 'user', content: JSON.stringify({...source, cues: parts[0]})}]}}}];
 """.replace("PROMPT", json.dumps(PROMPT, ensure_ascii=False))
 validator = (ROOT / "n8n/extraction_validator.js").read_text(encoding="utf-8")
 classify = (ROOT / "n8n/extraction_retry.js").read_text(encoding="utf-8")
-evaluate = "function validateEvidence($input, $) {\n" + validator + "}\n\n" + classify
+evaluate = "function validateEvidence($input, $, earlierActions) {\n" + validator + "}\n\n" + classify
 return_extraction = """
 const prepared = $('Prepare extraction').first().json;
 const result = prepared.cached_result ?? $input.first().json.outcome?.result;
@@ -77,7 +93,7 @@ nodes = [
      "parameters": {"method": "POST", "url": "https://api.groq.com/openai/v1/chat/completions",
                     "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
                     "sendBody": True, "contentType": "json", "specifyBody": "json",
-                    "jsonBody": "={{ JSON.stringify($('Prepare extraction').first().json.request) }}",
+                    "jsonBody": "={{ JSON.stringify($json.request) }}",
                     "options": {"timeout": 45000, "response": {"response": {
                         "fullResponse": True, "neverError": True,
                         "responseFormat": "text", "outputPropertyName": "body",

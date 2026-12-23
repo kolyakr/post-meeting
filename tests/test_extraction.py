@@ -135,6 +135,27 @@ try {
         self.response["actions"][0]["cue_id"] = "unknown"
         self.assertNotEqual(run(self.response).returncode, 0)
 
+    def test_speaker_name_is_replaced_by_the_spoken_pronoun_only_when_it_was_said(self):
+        cues = [{'id': '1', 'speaker': 'Марта', 'text': 'Зможу. Я проведу тестування.', 'start_ms': 0},
+                {'id': '2', 'speaker': 'Марта', 'text': 'Додам, моя черга.', 'start_ms': 1},
+                {'id': '3', 'speaker': 'Марта', 'text': 'Я чула, Ігор це зробить.', 'start_ms': 2}]
+        response = {'decisions': [], 'actions': [
+            {'id': c, 'description': 'x', 'cue_id': c, 'owner_wording': who, 'deadline_wording': None}
+            for c, who in (('1', 'Марта'), ('2', 'Марта'), ('3', 'Ігор'))]}
+        expected = ['Я', 'Марта', 'Ігор']
+        found = validate_response(json.dumps(response), cues)['actions']
+        self.assertEqual([a['owner_wording'] for a in found], expected)
+        if not shutil.which('node'):
+            self.skipTest('requires Node.js to exercise the n8n JavaScript validator')
+        source = Path(__file__).resolve().parents[1] / 'n8n/extraction_validator.js'
+        runner = """const fs = require('fs'), arg = JSON.parse(fs.readFileSync(0, 'utf8'));
+const fn = new Function('$input', '$', fs.readFileSync(arg.path, 'utf8'));
+console.log(JSON.stringify(fn({first: () => ({json: {choices: [{message: {content: JSON.stringify(arg.response)}}]}})},
+  () => ({first: () => ({json: {meeting: {cues: arg.cues}}})}))[0].json));"""
+        result = subprocess.run(['node', '-e', runner], input=json.dumps({'path': str(source), 'cues': cues, 'response': response}),
+                                capture_output=True, text=True, check=True)
+        self.assertEqual([a['owner_wording'] for a in json.loads(result.stdout)['actions']], expected)
+
     def test_extraction_workflow_export_is_current_and_validates_before_output(self):
         root = Path(__file__).resolve().parents[1]
         subprocess.run([sys.executable, str(root / "n8n/build_extraction.py"), "--check"], check=True)
