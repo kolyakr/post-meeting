@@ -29,6 +29,9 @@ GRANT EXECUTE ON FUNCTION meeting_app.record_intake_error(text, text, text) TO m
 GRANT EXECUTE ON FUNCTION meeting_app.complete_intake(jsonb) TO meeting_writer;
 REVOKE ALL ON meeting_app.integration_settings FROM meeting_reader, meeting_writer;
 REVOKE ALL ON meeting_app.integration_meetings FROM meeting_reader, meeting_writer;
+REVOKE ALL ON meeting_app.slack_recordings FROM meeting_writer;
+GRANT EXECUTE ON FUNCTION meeting_app.claim_slack_recording(text, jsonb),
+    meeting_app.finish_slack_recording(text, text, boolean) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.integration_config() TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.active_delivery_meetings(text, text) TO meeting_writer;
 GRANT EXECUTE ON FUNCTION meeting_app.delivery_evidence(uuid) TO meeting_writer;

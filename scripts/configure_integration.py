@@ -4,26 +4,42 @@ After verifying the team, channel, and Linear user mapping, run:
     python3 scripts/configure_integration.py --config /path/to/config.json
 
 The JSON has team_id, channel_id, and assignable_users (an object mapping
-fixture roster IDs to real Linear user IDs). This uses the local database
+fixture roster IDs to real Linear user IDs). An optional slack_intake object
+turns on recordings from that channel: timezone, roster (local ID to name), and
+speakers (Slack user ID to local ID). This uses the local database
 administrator, not the restricted workflow account. Keep the file local.
 """
 import argparse
 import json
 from pathlib import Path
 import subprocess
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fixture import ROOT
 
 
 def validate(config):
-    if not isinstance(config, dict) or set(config) != {'team_id', 'channel_id', 'assignable_users'}:
-        raise ValueError('Expected team_id, channel_id, and assignable_users')
+    if not isinstance(config, dict) or set(config) - {'slack_intake'} != {'team_id', 'channel_id', 'assignable_users'}:
+        raise ValueError('Expected team_id, channel_id, assignable_users, and optionally slack_intake')
     if any(not isinstance(config[k], str) or not config[k].strip() for k in ('team_id', 'channel_id')):
         raise ValueError('Team and channel must be nonempty strings')
     users = config['assignable_users']
     if not isinstance(users, dict) or any(not isinstance(k, str) or not k.strip() or
                                           not isinstance(v, str) or not v.strip() for k, v in users.items()):
         raise ValueError('Assignable users must map nonempty local IDs to nonempty Linear IDs')
+    if 'slack_intake' in config:
+        slack = config['slack_intake']
+        if not isinstance(slack, dict) or set(slack) != {'timezone', 'roster', 'speakers'}:
+            raise ValueError('slack_intake needs timezone, roster, and speakers')
+        try:
+            ZoneInfo(slack['timezone'])
+        except (TypeError, ValueError, ZoneInfoNotFoundError) as exc:
+            raise ValueError('slack_intake timezone is unknown') from exc
+        if not isinstance(slack['roster'], dict) or not slack['roster'] or any(
+                not isinstance(name, str) or not name.strip() for name in slack['roster'].values()):
+            raise ValueError('slack_intake roster must map local IDs to names')
+        if not isinstance(slack['speakers'], dict) or not set(slack['speakers'].values()) <= set(slack['roster']):
+            raise ValueError('slack_intake speakers must map Slack users to roster IDs')
     return config
 
 

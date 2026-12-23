@@ -1,0 +1,550 @@
+{
+  "id": "PostMeetingSlackIntake",
+  "name": "Post-meeting · Slack recording",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "nodes": [
+    {
+      "id": "schedule",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "config",
+      "name": "Load delivery configuration",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.integration_config() AS config",
+        "options": {
+          "queryReplacement": "={{ [] }}"
+        }
+      }
+    },
+    {
+      "id": "history",
+      "name": "Read channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PostMeetingSlack",
+          "name": "Post-meeting Slack bot"
+        }
+      },
+      "parameters": {
+        "method": "GET",
+        "url": "https://slack.com/api/conversations.history",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "channel",
+              "value": "={{ $json.config.channel_id }}"
+            },
+            {
+              "name": "oldest",
+              "value": "={{ String(Math.floor(Date.now() / 1000) - 86400) }}"
+            },
+            {
+              "name": "limit",
+              "value": "200"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "find",
+      "name": "Find recordings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Pick channel messages that carry a recording and decide who speaks in each file.\nconst reply = $input.first().json;\nif (!reply.ok) throw new Error('Slack history: ' + (reply.error || 'unknown error'));\nconst config = $('Load delivery configuration').first().json.config;\nconst {roster, speakers = {}, timezone} = config.slack_intake ?? {};\nif (!roster) throw new Error('slack_intake is not configured');\nconst normal = value => String(value).normalize('NFKC').toLowerCase().trim();\n\nfunction speaker(message, file) {\n  // A clip is recorded inside Slack by the person who posts it.\n  if (['slack_video', 'slack_audio'].includes(file.subtype)) return speakers[message.user] ?? 'unknown';\n  // An uploaded file may be a whole meeting, so it has one speaker only if it is named after one.\n  const stem = normal(String(file.name ?? '').replace(/\\.[^.]*$/, ''));\n  return Object.keys(roster).find(id => normal(id) === stem || normal(roster[id]) === stem) ?? 'unknown';\n}\n\n// A recording is often posted later than the meeting. A date in the message, such as 21.12.2026 10:00, is the meeting's.\nfunction meetingStart(message) {\n  const found = /(?<!\\d)(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})(?!\\d)(?:\\D{1,4}(\\d{1,2}):(\\d{2}))?/.exec(message.text ?? '');\n  if (!found) return null;\n  const [day, month, year, hour = 12, minute = 0] = found.slice(1).map(part => part === undefined ? undefined : Number(part));\n  const wall = Date.UTC(year, month - 1, day, hour, minute);\n  const back = new Date(wall);\n  if (back.getUTCDate() !== day || back.getUTCMonth() !== month - 1 || hour > 23 || minute > 59) return null;\n  // The clock time is local: subtract what the team's timezone adds to UTC at that moment.\n  const local = at => {\n    const part = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: timezone, hourCycle: 'h23', year: 'numeric',\n      month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'}).formatToParts(at).map(p => [p.type, Number(p.value)]));\n    return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute);\n  };\n  let start = wall - (local(wall) - wall);\n  start = wall - (local(start) - start);\n  // A later date is a deadline or a plan, not the start of a meeting that was already recorded.\n  return start <= Number(message.ts) * 1000 ? new Date(start).toISOString() : null;\n}\n\nconst recordings = [];\nfor (const message of reply.messages ?? []) {\n  if (message.bot_id || message.subtype === 'tombstone') continue;\n  const files = (message.files ?? [])\n    .filter(file => /^(audio|video)\\//.test(file.mimetype ?? '') && file.mode !== 'external')\n    // The bot token is sent with the download, so only Slack's own file host is allowed.\n    .filter(file => /^https:\\/\\/files\\.slack\\.com\\//.test(file.url_private ?? ''))\n    .map(file => ({url: file.url_private, size: file.size ?? 0, speaker: speaker(message, file)}));\n  if (files.length) recordings.push({ts: message.ts, started_at: meetingStart(message), files});\n}\nreturn recordings.length ? [{json: {channel: config.channel_id, recordings}}] : [];\n"
+      }
+    },
+    {
+      "id": "claim",
+      "name": "Claim recording",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.claim_slack_recording($1, $2::jsonb) AS claim",
+        "options": {
+          "queryReplacement": "={{ [$json.channel, JSON.stringify($json.recordings.map(r => r.ts))] }}"
+        }
+      }
+    },
+    {
+      "id": "files",
+      "name": "Select files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// One item per file of the claimed message; nothing when no recording was claimed.\nconst claim = $input.first().json.claim;\nif (!claim) return [];\nconst {channel, recordings} = $('Find recordings').first().json;\nconst {files, started_at} = recordings.find(item => item.ts === claim.ts);\n// The intake service receives the files as base64 in one request of at most 100 MB.\nif (files.reduce((sum, file) => sum + file.size, 0) > 70000000) throw new Error('Recording is larger than 70 MB');\nreturn files.map(file => ({json: {...file, channel, started_at, ts: claim.ts, attempt: claim.attempt}}));\n"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "download",
+      "name": "Download files",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PostMeetingSlack",
+          "name": "Post-meeting Slack bot"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "name": "Prepare recording",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Turn the downloaded files into the same request the upload form produces.\nconst files = $('Select files').all();\nconst config = $('Load delivery configuration').first().json.config;\nconst {roster, timezone} = config.slack_intake;\nconst tracks = [];\nfor (const [index, item] of $input.all().entries()) {\n  const file = item.binary?.data;\n  // Without files:read Slack answers with its sign-in page instead of the file.\n  if (!file || /^text\\/html/.test(file.mimeType ?? '')) throw new Error('Slack did not return the file; check the files:read permission');\n  const data = await this.helpers.getBinaryDataBuffer(index, 'data');\n  tracks.push({speaker: files[index].json.speaker, data: data.toString('base64')});\n}\nconst started_at = files[0].json.started_at ?? new Date(Number(files[0].json.ts) * 1000).toISOString();\nreturn [{json: {recording: {metadata: {started_at, timezone, roster}, tracks},\n  team_id: config.team_id, channel_id: config.channel_id, assignable_users: config.assignable_users}}];\n"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "first",
+      "name": "First attempt?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        -220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "first",
+              "leftValue": "={{ String($json.attempt) }}",
+              "rightValue": "1",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "confirm",
+      "name": "Confirm in thread",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PostMeetingSlack",
+          "name": "Post-meeting Slack bot"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json; charset=utf-8",
+        "body": "={{ JSON.stringify({channel: $('Find recordings').first().json.channel, thread_ts: $('Claim recording').first().json.claim.ts, text: 'Отримав запис, обробляю. Підсумок з’явиться в цьому каналі.'}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "process",
+      "name": "Process recording",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": "PostMeetingRecordingPipeline",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "done",
+      "name": "Mark completed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1980,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.finish_slack_recording($1, $2, true) AS claim",
+        "options": {
+          "queryReplacement": "={{ [$('Find recordings').first().json.channel, $('Claim recording').first().json.claim.ts] }}"
+        }
+      }
+    },
+    {
+      "id": "failed",
+      "name": "Mark failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1980,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "PostMeetingDb",
+          "name": "Post-meeting database"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT meeting_app.finish_slack_recording($1, $2, false) AS claim",
+        "options": {
+          "queryReplacement": "={{ [$('Find recordings').first().json.channel, $('Claim recording').first().json.claim.ts] }}"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "final",
+      "name": "No attempts left?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "final",
+              "leftValue": "={{ String($json.claim.final) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "report",
+      "name": "Report problem",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        240
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PostMeetingSlack",
+          "name": "Post-meeting Slack bot"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://slack.com/api/chat.postMessage",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json; charset=utf-8",
+        "body": "={{ JSON.stringify({channel: $('Find recordings').first().json.channel, thread_ts: $('Claim recording').first().json.claim.ts, text: 'Не вдалося обробити запис. Спробуйте надіслати його ще раз або завантажити через форму.'}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "Load delivery configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load delivery configuration": {
+      "main": [
+        [
+          {
+            "node": "Read channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read channel": {
+      "main": [
+        [
+          {
+            "node": "Find recordings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find recordings": {
+      "main": [
+        [
+          {
+            "node": "Claim recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim recording": {
+      "main": [
+        [
+          {
+            "node": "Select files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select files": {
+      "main": [
+        [
+          {
+            "node": "First attempt?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Download files",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First attempt?": {
+      "main": [
+        [
+          {
+            "node": "Confirm in thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download files": {
+      "main": [
+        [
+          {
+            "node": "Prepare recording",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare recording": {
+      "main": [
+        [
+          {
+            "node": "Process recording",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process recording": {
+      "main": [
+        [
+          {
+            "node": "Mark completed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark failed": {
+      "main": [
+        [
+          {
+            "node": "No attempts left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No attempts left?": {
+      "main": [
+        [
+          {
+            "node": "Report problem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
