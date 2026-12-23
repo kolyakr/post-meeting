@@ -6,6 +6,9 @@ __pycache__/
 .venv/
 .DS_Store
 
+# Voice samples of teammates stay on the machine that runs the app.
+/voices/*
+!/voices/.gitkeep
 /docs/
 /diagrams/
 /milestones/

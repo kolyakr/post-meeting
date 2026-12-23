@@ -1,6 +1,7 @@
 import json
 import io
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,7 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from intake import convert_to_flac, groq_transcriber, intake_identity, merge_tracks, parse_vtt, process_recording
+from intake import convert_to_flac, groq_transcriber, intake_identity, merge_tracks, parse_vtt, process_recording, shrink_to_limit
 from intake_service import process_request
 from replay import query
 
@@ -33,6 +34,12 @@ class IntakeTests(unittest.TestCase):
         self.assertTrue(any(cue["speaker"] == "unknown" for cue in cues))
         self.assertEqual([c["start_ms"] for c in cues], sorted(c["start_ms"] for c in cues))
         self.assertEqual(dropped, 0)
+
+    def test_segment_without_text_counts_as_silence(self):
+        segments = [{"start": 1, "end": 2, "text": "Я надішлю акт.", "no_speech_prob": 0.1},
+                    {"start": 3, "end": 30, "text": " ", "no_speech_prob": 0.02}]
+        vtt, dropped = merge_tracks([{"speaker": "Олена", "response": {"segments": segments}}], 0.6)
+        self.assertEqual(([cue["text"] for cue in parse_vtt(vtt)], dropped), (["Я надішлю акт."], 1))
 
     def test_overlap_order_and_silence(self):
         tracks = [{"speaker": "А", "response": {"segments": [{"start": 1, "end": 2, "text": "один", "no_speech_prob": 0.1}, {"start": 4, "end": 5, "text": "вигадано", "no_speech_prob": 0.9}]}},
@@ -165,6 +172,30 @@ class IntakeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             process_recording(metadata, [{"speaker": "unrecognized-name", "content": b"audio"}], lambda _: None,
                               lambda x: x, lambda _: {}, lambda *_: None, 100, 0.5)
+
+    def test_long_recording_is_compressed_to_fit_the_upload_limit(self):
+        if not shutil.which("ffmpeg"):
+            self.skipTest("requires ffmpeg")
+        noise = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "anoisesrc=d=60:r=16000",
+                                "-c:a", "flac", "-f", "flac", "pipe:1"], stdout=subprocess.PIPE, check=True).stdout
+        sent = []
+        metadata = {"started_at": "2026-11-23T10:00:00+02:00", "timezone": "Europe/Kyiv", "roster": {}}
+
+        def run(limit, shrink):
+            errors = []
+            try:
+                process_recording(metadata, [{"speaker": "unknown", "content": b"a"}], lambda _: None, lambda _: noise,
+                                  lambda content: sent.append(content) or {"segments": []},
+                                  lambda _, reason: errors.append(reason), limit, 0.6, None, shrink)
+            except ValueError:
+                pass
+            return errors
+        self.assertGreater(len(noise), 600000)
+        self.assertNotIn("upload_limit_exceeded", run(600000, shrink_to_limit))
+        self.assertTrue(sent[0].startswith(b"OggS") and len(sent[0]) <= 600000)
+        self.assertEqual(run(600000, None), ["upload_limit_exceeded"])
+        self.assertEqual(run(50000, shrink_to_limit), ["upload_limit_exceeded"])
+        self.assertEqual(len(sent), 1)
 
     def test_real_ffmpeg_converts_synthetic_wav(self):
         buffer = io.BytesIO()

@@ -4,18 +4,32 @@ import binascii
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+from pathlib import Path
 
-from intake import convert_to_flac, groq_transcriber, process_recording
+from intake import convert_to_flac, groq_transcriber, process_recording, shrink_to_limit
 
 
-def process_request(request, persist, convert, transcribe, record_error, upload_limit, silence_threshold):
+def process_request(request, persist, convert, transcribe, record_error, upload_limit, silence_threshold, identify=None, shrink=None):
     try:
         metadata = request["metadata"]
         tracks = [{"speaker": track["speaker"], "content": base64.b64decode(track["data"], validate=True)}
                   for track in request["tracks"]]
     except (KeyError, TypeError, ValueError, binascii.Error) as exc:
         raise ValueError("Invalid intake request") from exc
-    return process_recording(metadata, tracks, persist, convert, transcribe, record_error, upload_limit, silence_threshold)
+    return process_recording(metadata, tracks, persist, convert, transcribe, record_error, upload_limit, silence_threshold, identify, shrink)
+
+
+def voice_identifier(folder, model):
+    """Name speakers with the samples in the folder; None when no samples were given."""
+    if not any(Path(folder).glob("[!.]*")):
+        return None
+    import voices
+    embed = voices.load_model(model)
+
+    def identify(content, segments, roster):
+        known = voices.load_samples(folder, roster, embed, voices.decode)
+        return voices.name_segments(voices.decode(content), segments, known, embed)
+    return identify
 
 
 def main():
@@ -28,6 +42,8 @@ def main():
     upload_limit = int(os.environ.get("GROQ_UPLOAD_LIMIT_BYTES", "25000000"))
     silence_threshold = float(os.environ.get("NO_SPEECH_THRESHOLD", "0.6"))
     request_limit = int(os.environ.get("INTAKE_REQUEST_LIMIT_BYTES", "100000000"))
+
+    identify = voice_identifier(os.environ.get("VOICES_DIR", "/voices"), os.environ.get("VOICE_MODEL", "/models/voice.onnx"))
 
     def persist(payload):
         with psycopg.connect(**database) as conn:
@@ -49,7 +65,7 @@ def main():
                     raise ValueError("Invalid request size")
                 payload = json.loads(self.rfile.read(length))
                 result = process_request(payload, persist, convert_to_flac, provider, record_error,
-                                         upload_limit, silence_threshold)
+                                         upload_limit, silence_threshold, identify, shrink_to_limit)
                 with psycopg.connect(**database) as conn:
                     conn.execute("SELECT meeting_app.complete_intake(%s::jsonb)", (json.dumps(result),)).fetchone()
             except (ValueError, KeyError, TypeError, UnicodeError):
