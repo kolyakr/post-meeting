@@ -6,6 +6,16 @@ __pycache__/
 .venv/
 .DS_Store
 
+# Recordings and local delivery settings stay out of the repository.
+*.flac
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.ogg
+/craig-*/
+/config.json
+
 # Voice samples of teammates stay on the machine that runs the app.
 /voices/*
 !/voices/.gitkeep
@@ -17,6 +27,7 @@ __pycache__/
 /screenshots/
 *.md
 !/AGENTS.md
+!/README.md
 *.rst
 *.adoc
 *.tex

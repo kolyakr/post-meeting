@@ -215,7 +215,8 @@ for name, branches in slack_routes.items():
     slack_intake['connections'][name] = {'main': [[{'node': target, 'type': 'main', 'index': 0} for target in branch]
                                                   for branch in branches]}
 
-outputs = {OUTPUT: workflow, ROOT / 'n8n/workflows/slack-recording.json': slack_intake, ROOT / 'n8n/workflows/meeting-pipeline.json': pipeline,
+outputs = {OUTPUT: workflow, ROOT / 'n8n/workflows/slack-recording.json': slack_intake,
+           ROOT / 'n8n/workflows/meeting-pipeline.json': pipeline,
            ROOT / 'n8n/workflows/recording-pipeline.json': recording_pipeline,
            ROOT / 'n8n/workflows/integrated-recording-form.json': integrated_form}
 parser = argparse.ArgumentParser(description=__doc__)

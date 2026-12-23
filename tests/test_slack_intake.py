@@ -1,6 +1,7 @@
 """Recordings posted in Slack: choosing files and speakers, claiming once, reading video."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,8 @@ WORKFLOW = json.loads((ROOT / 'n8n/workflows/slack-recording.json').read_text(en
 
 def run_node(name, items, nodes):
     """Run a Code node's source with n8n's $input, $ and binary helper replaced."""
+    if not shutil.which('node'):
+        raise unittest.SkipTest('requires Node.js to run the exported n8n code')
     code = next(node for node in WORKFLOW['nodes'] if node['name'] == name)['parameters']['jsCode']
     script = ('const {code, items, nodes} = JSON.parse(require("fs").readFileSync(0, "utf8"));'
               'const wrap = list => ({first: () => list[0], all: () => list});'
@@ -121,6 +124,7 @@ class SlackRecordingTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 configure_integration.validate(dict(CONFIG, slack_intake=dict(CONFIG['slack_intake'], **change)))
 
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'requires ffmpeg')
     def test_mp4_with_its_index_at_the_end_is_converted(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'clip.mp4'

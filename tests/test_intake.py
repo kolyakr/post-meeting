@@ -25,7 +25,7 @@ class IntakeTests(unittest.TestCase):
 
     def test_saved_whisper_tracks_merge_and_roundtrip(self):
         tracks = []
-        for filename, speaker in (("flyingyukz-16k.json", "Олена"), ("volodkup-16k.json", "unknown")):
+        for filename, speaker in (("speaker-1-16k.json", "Олена"), ("speaker-2-16k.json", "unknown")):
             response = json.loads((ROOT / "fixtures/transcription" / filename).read_text(encoding="utf-8"))
             tracks.append({"speaker": speaker, "response": response})
         vtt, dropped = merge_tracks(tracks, 1.0)
@@ -50,7 +50,7 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(dropped, 1)
 
     def test_saved_hallucination_can_be_filtered_by_configured_threshold(self):
-        response = json.loads((ROOT / "fixtures/transcription/flyingyukz-16k.json").read_text(encoding="utf-8"))
+        response = json.loads((ROOT / "fixtures/transcription/speaker-1-16k.json").read_text(encoding="utf-8"))
         vtt, dropped = merge_tracks([{"speaker": "А", "response": response}], 0.03)
         self.assertGreater(dropped, 0)
         self.assertNotIn("Дякую за перегляд", vtt)

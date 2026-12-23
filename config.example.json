@@ -1,0 +1,18 @@
+{
+  "team_id": "LINEAR_TEAM_ID",
+  "channel_id": "SLACK_CHANNEL_ID",
+  "assignable_users": {
+    "olena": "LINEAR_USER_ID_1",
+    "ihor": "LINEAR_USER_ID_2"
+  },
+  "slack_intake": {
+    "timezone": "Europe/Kyiv",
+    "roster": {
+      "olena": "Олена",
+      "ihor": "Ігор"
+    },
+    "speakers": {
+      "SLACK_USER_ID": "olena"
+    }
+  }
+}

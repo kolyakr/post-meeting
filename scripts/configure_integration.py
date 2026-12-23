@@ -1,10 +1,11 @@
 """Set operator-controlled destinations for the integrated recording form.
 
-After verifying the team, channel, and Linear user mapping, run:
+Copy config.example.json to config.json, replace the example IDs, and run
+`make configure`. For a file in another place, run:
     python3 scripts/configure_integration.py --config /path/to/config.json
 
 The JSON has team_id, channel_id, and assignable_users (an object mapping
-fixture roster IDs to real Linear user IDs). An optional slack_intake object
+roster IDs to real Linear user IDs). An optional slack_intake object
 turns on recordings from that channel: timezone, roster (local ID to name), and
 speakers (Slack user ID to local ID). This uses the local database
 administrator, not the restricted workflow account. Keep the file local.
@@ -54,7 +55,7 @@ def main():
     statement = """INSERT INTO meeting_app.integration_settings(singleton, config)
                    VALUES (true, :'config'::jsonb)
                    ON CONFLICT (singleton) DO UPDATE SET config = excluded.config;"""
-    subprocess.run(['docker', '--context', 'orbstack', 'compose', 'exec', '-T', 'postgres',
+    subprocess.run(['docker', 'compose', 'exec', '-T', 'postgres',
                     'psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-v',
                     'config=' + json.dumps(config, ensure_ascii=False), '-U', 'postgres', '-d', 'meetings'],
                    cwd=ROOT, input=statement, text=True, check=True)
