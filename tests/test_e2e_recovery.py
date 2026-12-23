@@ -246,7 +246,7 @@ class EndToEndRecoveryTests(RecoveryDatabase):
             self.assertEqual(issue['status'], 'delivered')
             self.assertEqual(linear.issues[issue['uuid']]['url'], issue['url'])
             self.assertIn(issue['url'], slack.text(ts))
-        self.assertIn('Pending review: 0', slack.text(ts))
+        self.assertIn('Чекає на тімліда: 0', slack.text(ts))
         self.assertEqual(final['runs'], late_pending['runs'])
         self.assertEqual(self.claim(self.meeting)['result'], original)
         self.assertEqual(self.claim(late)['result'], late_result)

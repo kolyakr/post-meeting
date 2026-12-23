@@ -242,8 +242,13 @@ BEGIN
     SELECT count(*) INTO awaiting FROM actions a LEFT JOIN linear_deliveries d USING (meeting_id, part_id, action_id)
      WHERE a.meeting_id = mid AND a.status = 'approved' AND d.status IS DISTINCT FROM 'delivered';
     SELECT coalesce(jsonb_agg(jsonb_build_object('action_id', a.action_id, 'identifier', d.issue_identifier,
-               'url', d.issue_url, 'due_on', a.due_on) ORDER BY a.part_id, a.action_id), '[]'::jsonb)
+               'url', d.issue_url, 'due_on', a.due_on, 'description', a.description,
+               'owner', CASE jsonb_typeof(t.fixture_snapshot->'roster'->a.owner_id)
+                   WHEN 'string' THEN t.fixture_snapshot->'roster'->>a.owner_id
+                   ELSE t.fixture_snapshot->'roster'->a.owner_id->>'name' END)
+               ORDER BY a.part_id, c.start_ms, a.action_id), '[]'::jsonb)
       INTO links FROM linear_deliveries d JOIN actions a USING (meeting_id, part_id, action_id)
+      JOIN cues c USING (meeting_id, part_id, cue_id) JOIN transcript_parts t USING (meeting_id, part_id)
      WHERE d.meeting_id = mid AND d.status = 'delivered' AND a.status = 'approved';
     IF awaiting = 0 THEN
         revision := request_slack_recap(mid, channel, links, pending);

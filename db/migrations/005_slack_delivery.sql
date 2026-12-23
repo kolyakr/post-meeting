@@ -65,8 +65,8 @@ BEGIN
         RAISE EXCEPTION 'Recap needs a list of issue links and a non-negative review count';
     END IF;
     body := jsonb_build_object(
-        'decisions', (SELECT coalesce(jsonb_agg(decision_text ORDER BY part_id, cue_id, decision_text), '[]')
-                      FROM decisions WHERE meeting_id = mid),
+        'decisions', (SELECT coalesce(jsonb_agg(decision_text ORDER BY part_id, start_ms, cue_id, decision_text), '[]')
+                      FROM decisions JOIN cues USING (meeting_id, part_id, cue_id) WHERE meeting_id = mid),
         'links', links,
         'pending_reviews', pending_reviews);
 

@@ -50,7 +50,7 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(linear_worker.run_once(self.linear, 'test', self.mid)['status'], 'delivered')
         self.sync()
         first = slack_worker.run_once(self.slack, 'test', self.mid)['ts']
-        self.assertIn('Pending review: 1', self.slack.text(first))
+        self.assertIn('Чекає на тімліда: 1', self.slack.text(first))
         self.assertIn('TST-1', self.slack.text(first))
         admin("UPDATE meeting_app.actions SET status='approved', owner_id='ihor' WHERE meeting_id=:'m' AND action_id='reconcile-balances';", m=self.mid)
         self.sync()
@@ -60,7 +60,7 @@ class HandoffTests(unittest.TestCase):
         text = self.slack.text(first)
         self.assertIn('TST-1', text)
         self.assertIn('TST-2', text)
-        self.assertIn('Pending review: 0', text)
+        self.assertIn('Чекає на тімліда: 0', text)
         self.sync()
         self.assertIsNone(linear_worker.run_once(self.linear, 'test', self.mid))
         self.assertIsNone(slack_worker.run_once(self.slack, 'test', self.mid))
@@ -111,12 +111,12 @@ class HandoffTests(unittest.TestCase):
         delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
         first = next(iter(self.slack.messages))
         self.assertIn('TST-1', self.slack.text(first))
-        self.assertIn('Pending review: 1', self.slack.text(first))
+        self.assertIn('Чекає на тімліда: 1', self.slack.text(first))
         admin("UPDATE meeting_app.actions SET status='approved', owner_id='ihor' WHERE meeting_id=:'m' AND action_id='reconcile-balances';", m=self.mid)
         delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
         self.assertEqual(len(self.slack.posts), 1)
         self.assertIn('TST-2', self.slack.text(first))
-        self.assertIn('Pending review: 0', self.slack.text(first))
+        self.assertIn('Чекає на тімліда: 0', self.slack.text(first))
 
     def test_all_meeting_cycle_continues_after_one_meeting_fails(self):
         seen = []
@@ -162,12 +162,12 @@ class HandoffTests(unittest.TestCase):
         first = delivery_cycle.run_all_cycles(config, self.linear, self.slack, 'test')
         self.assertEqual(first[0]['meeting_id'], self.mid)
         ts = next(iter(self.slack.messages))
-        self.assertIn('Pending review: 1', self.slack.text(ts))
+        self.assertIn('Чекає на тімліда: 1', self.slack.text(ts))
         admin("UPDATE meeting_app.actions SET status='approved', owner_id='ihor' WHERE meeting_id=:'m' AND action_id='reconcile-balances';", m=self.mid)
         delivery_cycle.run_all_cycles(config, self.linear, self.slack, 'test')
         self.assertEqual(len(self.slack.posts), 1)
         self.assertIn('TST-2', self.slack.text(ts))
-        self.assertIn('Pending review: 0', self.slack.text(ts))
+        self.assertIn('Чекає на тімліда: 0', self.slack.text(ts))
 
     def test_real_review_transaction_drives_delivery_and_recap(self):
         if admin("SELECT to_regprocedure('meeting_app.submit_review(text,text,text,text,uuid,integer,text,text,text,date)') IS NOT NULL;") != 't':
@@ -187,7 +187,7 @@ class HandoffTests(unittest.TestCase):
             delivery_cycle.run_cycle(self.mid, config, self.linear, self.slack, worker_id='test')
             self.assertEqual(len(self.slack.posts), 1)
             self.assertIn('TST-2', self.slack.text(ts))
-            self.assertIn('Pending review: 0', self.slack.text(ts))
+            self.assertIn('Чекає на тімліда: 0', self.slack.text(ts))
             self.assertEqual(admin("SELECT actor_id FROM meeting_app.review_audit WHERE submission_id=:'s'::uuid;", s=submission), chair)
         finally:
             admin("DELETE FROM meeting_app.review_audit WHERE submission_id=:'s'::uuid; DELETE FROM meeting_app.review_submissions WHERE submission_id=:'s'::uuid; DELETE FROM meeting_app.review_versions WHERE meeting_id=:'m'; DELETE FROM meeting_app.review_chairs WHERE user_id=:'u';", s=submission, m=self.mid, u=chair)
