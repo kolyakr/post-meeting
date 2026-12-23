@@ -6,7 +6,8 @@ const response = JSON.parse($input.first().json.choices[0].message.content);
 if (!response || !Array.isArray(response.actions) || !Array.isArray(response.decisions)) {
   throw new Error('Expected action and decision arrays');
 }
-const seen = new Set();
+// Actions accepted from earlier parts of the same transcript may be corrected here.
+const seen = new Set((typeof earlierActions === 'undefined' ? [] : earlierActions).map(action => action.id));
 function validate(item, kind) {
   if (!item || Array.isArray(item) || typeof item !== 'object' ||
       typeof item.cue_id !== 'string' || !cues.has(item.cue_id)) {
@@ -27,8 +28,12 @@ function validate(item, kind) {
         throw new Error('Missing or invalid original wording');
       }
     }
+    // The model sometimes writes the speaker's name although the speaker said "I".
+    // Keep the spoken word; without it in the quote the action still goes to review.
+    const spoken = cue.text.match(/(?<![\p{L}\p{M}'’])я(?![\p{L}\p{M}'’-])/iu);
+    const owner = spoken && item.owner_wording === cue.speaker ? spoken[0] : item.owner_wording;
     clean = {id: item.id, description: item.description, cue_id: item.cue_id,
-             owner_wording: item.owner_wording, deadline_wording: item.deadline_wording};
+             owner_wording: owner, deadline_wording: item.deadline_wording};
     if (item.supersedes != null) clean.supersedes = item.supersedes;
   } else {
     clean = {cue_id: item.cue_id, text: item.text};

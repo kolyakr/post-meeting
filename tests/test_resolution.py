@@ -65,6 +65,13 @@ class ResolutionTests(unittest.TestCase):
         self.users.pop("olena")
         self.assertEqual(self.resolve()[0]["status"], "needs_review")
 
+    def test_friday_without_apostrophe_is_a_date_but_a_misheard_word_is_not(self):
+        self.meeting["cues"][0]["text"] = "Я зроблю до пятниці, до татниці."
+        self.action["deadline_wording"] = "до пятниці"
+        self.assertEqual((self.resolve()[0]["due_on"], self.resolve()[0]["status"]), ("2026-11-27", "approved"))
+        self.action["deadline_wording"] = "до татниці"
+        self.assertEqual((self.resolve()[0]["due_on"], self.resolve()[0]["status"]), (None, "needs_review"))
+
     def test_correction_retains_final_evidence(self):
         self.meeting["cues"].append({"id": "2", "speaker": "Олена", "text": "Ні, у п’ятницю.", "start_ms": 30})
         corrected = dict(self.action, id="b", cue_id="2", owner_wording="Олена", deadline_wording="п’ятницю", supersedes="a")
